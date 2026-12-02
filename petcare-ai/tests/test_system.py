@@ -15,7 +15,7 @@ def otp(secret,ctr=None):
 class System(unittest.TestCase):
     def setUp(self):
         self.tmp=tempfile.TemporaryDirectory();db.DB=Path(self.tmp.name)/"test.db"
-        self.env=patch.dict(os.environ,{"PETCARE_DEMO":"1","PETCARE_LOCAL_VERIFICATION":"1","AI_ALLOW_CONTEXT":"0","AI_BASE_URL":"","AI_MODEL":"","OPENAI_API_KEY":"","LANGFUSE_PUBLIC_KEY":"","LANGFUSE_SECRET_KEY":"","SMTP_HOST":"","RESEND_API_KEY":"","VERCEL":"","PETCARE_ENV":"","PETCARE_SECURE_COOKIE":"","PETCARE_ORIGIN":"","DATABASE_URL":""})
+        self.env=patch.dict(os.environ,{"PETCARE_DEMO":"1","PETCARE_LOCAL_VERIFICATION":"1","AI_ALLOW_CONTEXT":"0","AI_BASE_URL":"","AI_MODEL":"","GROQ_API_KEY":"","GROQ_MODEL":"","LANGFUSE_PUBLIC_KEY":"","LANGFUSE_SECRET_KEY":"","SMTP_HOST":"","SMTP_FROM":"","RESEND_FROM":"","RESEND_API_KEY":"","VERCEL":"","PETCARE_ENV":"","PETCARE_SECURE_COOKIE":"","PETCARE_ORIGIN":"","DATABASE_URL":""})
         self.env.start();limits.clear()
         self.c=TestClient(app);self.c.__enter__()
     def tearDown(self):
@@ -155,26 +155,40 @@ class System(unittest.TestCase):
         self.demo("tutor");self.get("/admin/metrics",403)
         question = {"pet_id": None, "message": "Morango congelado faz sentido para um cão?", "scope": "general"}
         self.call("/ai/tutor", question, expected=503)
-        url = "https://api.openai.com/v1/responses"
-        trusted = {"type": "url_citation", "title": "Nutrição", "url": "https://wsava.org/global-guidelines/", "end_index": 23}
+        url = "https://api.groq.com/openai/v1/chat/completions"
+        trusted = {"title": "Nutrição", "url": "https://wsava.org/global-guidelines/"}
         untrusted = dict(trusted, url="https://wsava.org.example.invalid/nutrition")
-        answer = {"status": "completed", "output": [{"type": "message", "role": "assistant", "content": [
-            {"type": "output_text", "text": "Resposta de teste aqui. Mais detalhes.", "annotations": [trusted, untrusted]},
-        ]}]}
-        with patch.dict(os.environ,{"OPENAI_API_KEY":"test-key"}),patch("ai.httpx.Client") as client:
+        message = {
+            "role": "assistant",
+            "content": "Resposta de teste aqui.〖2†L6-L10〗 [Mais detalhes](https://example.invalid).",
+            "executed_tools": [{"type": "browser_search", "browser_results": [trusted],
+                                "search_results": {"results": [trusted, untrusted]}}],
+        }
+        answer = {"choices": [{"finish_reason": "stop", "message": message}],
+                  "usage": {"prompt_tokens": 150, "completion_tokens": 42}}
+        with patch.dict(os.environ,{"GROQ_API_KEY":"test-key"}),patch("ai.httpx.Client") as client:
             post = client.return_value.__enter__.return_value.post
             post.return_value = httpx.Response(200, json=answer, request=httpx.Request("POST", url))
             history = [{"role": "user", "content": "Meu cão pode comer morango?"}]
             result = self.call("/ai/tutor", dict(question, history=history))
             self.assertEqual(result["mode"], "generativa")
-            self.assertIn("aqui. 【1】 Mais detalhes.", result["answer"])
+            self.assertEqual(result["answer"], "Resposta de teste aqui. Mais detalhes.")
             self.assertEqual(result["sources"], [{"title": "Nutrição", "url": trusted["url"]}])
             self.assertEqual(post.call_args.args, (url,))
             payload = post.call_args.kwargs["json"]
-            self.assertFalse(payload["store"])
-            self.assertEqual(payload["input"], [*history, {"role": "user", "content": question["message"]}])
+            self.assertEqual(post.call_args.kwargs["headers"], {"Authorization": "Bearer test-key"})
+            self.assertEqual(payload["model"], "openai/gpt-oss-20b")
+            self.assertEqual(payload["messages"][0]["role"], "system")
+            self.assertEqual(payload["messages"][1:], [*history, {"role": "user", "content": question["message"]}])
             self.assertNotIn(p, json.dumps(payload))
-            self.assertEqual(payload["tools"][0]["type"], "web_search")
+            self.assertEqual(payload["tools"], [{"type": "browser_search"}])
+            self.assertEqual(payload["search_settings"]["include_domains"], list(ai.VET_DOMAINS))
+            message["executed_tools"] = []
+            message["content"] = "[Fonte inventada](https://wsava.org/fonte-inventada)"
+            post.return_value = httpx.Response(200, json=answer, request=httpx.Request("POST", url))
+            unsourced = self.call("/ai/tutor", question)
+            self.assertEqual(unsourced["intent"], "clarify")
+            self.assertEqual(unsourced["sources"], [])
             post.side_effect = httpx.ReadTimeout("timeout")
             self.call("/ai/tutor", question, expected=503)
             self.assertEqual(self.call("/ai/tutor", {"pet_id": p, "message": "Quando foi o banho?"})["mode"], "local")
@@ -215,4 +229,39 @@ class System(unittest.TestCase):
         self.assertEqual(self.c.post("/api/auth/password/reset", json=reset).status_code, 400)
         self.assertEqual(self.c.post("/api/auth/login", json=login).status_code, 401)
         self.assertEqual(self.c.post("/api/auth/login", json=dict(login, password=reset["password"])).status_code, 200)
+
+    def test_14_hosted_registration_recovers_from_email_failure(self):
+        host = "petcare-preview.vercel.app"
+        settings = {"VERCEL": "1", "PETCARE_ORIGIN": "https://" + host,
+                    "RESEND_API_KEY": " email-test-key ", "RESEND_FROM": " PetCare <test@example.invalid> "}
+        headers = {"Host": host, "Origin": "https://" + host}
+        signup = {"name": "Tutor teste", "email": "tutor@example.invalid", "password": "Senha-tutora-123", "role": "tutor"}
+        resend = "/api/auth/verification/resend"
+        provider_request = httpx.Request("POST", "https://api.resend.com/emails")
+        with patch.dict(os.environ, settings), patch("db._hosted", return_value=False), patch("app.httpx.post") as send:
+            send.side_effect = [httpx.Response(403, request=provider_request), httpx.Response(200, request=provider_request)]
+            rejected = self.c.post("/api/auth/register", json=signup, headers=dict(headers, Origin="https://example.org"))
+            self.assertEqual(rejected.status_code, 403)
+            send.assert_not_called()
+            with patch.dict(os.environ, {"RESEND_FROM": " "}):
+                self.assertFalse(self.get("/config")["registration_available"])
+                with patch.dict(os.environ, {"SMTP_FROM": "PetCare <legacy@example.invalid>"}):
+                    self.assertTrue(self.get("/config")["registration_available"])
+                self.assertEqual(self.c.post("/api/auth/register", json=signup, headers=headers).status_code, 503)
+                send.assert_not_called()
+            with self.assertLogs("app", level="WARNING") as logs:
+                result = self.c.post("/api/auth/register", json=signup, headers=headers)
+            self.assertEqual(result.status_code, 201, result.text)
+            self.assertEqual(result.json(), {"ok": True, "delivery": "failed"})
+            self.assertIn("HTTP 403", logs.output[0])
+            self.assertNotIn(signup["email"], logs.output[0])
+            self.assertEqual(self.c.post("/api/auth/register", json=signup, headers=headers).status_code, 409)
+            self.assertEqual(self.c.post(resend, json={"email": signup["email"]}, headers=headers).status_code, 200)
+            self.assertEqual(send.call_args.kwargs["headers"]["Authorization"], "Bearer email-test-key")
+            code = send.call_args.kwargs["json"]["text"].split()[-1]
+            self.assertEqual(self.c.post("/api/auth/verify", json={"code": code}, headers=headers).status_code, 200)
+            login = self.c.post("/api/auth/login", json={"email": signup["email"], "password": signup["password"]}, headers=headers)
+            self.assertEqual(login.status_code, 200, login.text)
+            self.assertIn("Secure", login.headers["set-cookie"])
+
 if __name__=="__main__": unittest.main(verbosity=2)

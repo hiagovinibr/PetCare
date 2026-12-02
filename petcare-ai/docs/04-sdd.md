@@ -59,7 +59,7 @@ A rota autenticada `POST /api/ai/tutor` aceita `scope` com valor `general` ou `r
 | `intent=safety` | Orientação de urgência pelas regras locais. Em dúvidas gerais, a avaliação ocorre antes da chamada externa. |
 | `intent=propose` | Sugestão de registro de rotina com `suggestion_id`, tipo e data. O evento só é gravado em `POST /api/ai/suggestions/{sid}/confirm`. |
 
-A OpenAI recebe apenas a mensagem geral e o trecho de conversa entregue pela interface. A integração usa `store=false`, restringe os domínios de pesquisa e confere o domínio e o protocolo das URLs anotadas. A resposta visual escapa texto e valida URLs antes de renderizar as citações. O [prompt educativo](../prompts/knowledge.txt) orienta respostas curtas e identifica situações que exigem avaliação veterinária.
+A Groq recebe apenas a mensagem geral e o trecho de conversa entregue pela interface. A integração informa os domínios autorizados na configuração de busca e confere domínio e protocolo das URLs retornadas pela ferramenta. A interface escapa o texto e exibe os links validados junto da resposta. O [prompt educativo](../prompts/knowledge.txt) orienta respostas curtas e identifica situações que exigem avaliação veterinária.
 
 A rotina e o alerta local funcionam sem chave. Uma falha do provedor de dúvidas gerais gera `503` e a interface mantém a pergunta para nova tentativa. Uma sugestão tem um dia de validade. A confirmação verifica usuário, estado, tipo e data, reutiliza o evento em caso de confirmação repetida e retorna conflito após expiração ou cancelamento. Vacinas e medicamentos exigem lançamento manual. A revisão em `POST /api/ai/pro/{eid}` trabalha com achados de preenchimento e consistência de um rascunho.
 

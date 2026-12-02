@@ -34,7 +34,7 @@ No Linux ou macOS, use `python3 -m venv .venv`, `.venv/bin/python` e `cp .env.ex
 
 ## Usar o assistente
 
-**Dúvidas gerais** aceita perguntas sobre alimentos, petiscos, hábitos e comportamento. Funciona antes do cadastro do primeiro pet. Para ativar, preencha `OPENAI_API_KEY` em `.env` e reinicie o servidor. O modelo padrão usa a Responses API e pesquisa em fontes veterinárias autorizadas. As fontes aparecem como links na própria resposta. A API recebe a pergunta e os últimos turnos daquela conversa. Prontuário, perfil e histórico de rotina ficam no PetCare. Evite incluir dados pessoais na pergunta. [Busca na API da OpenAI](https://developers.openai.com/api/docs/guides/tools-web-search) · [Controles de dados na API](https://developers.openai.com/api/docs/guides/your-data)
+**Dúvidas gerais** aceita perguntas sobre alimentos, petiscos, hábitos e comportamento. Funciona antes do cadastro do primeiro pet. Para ativar, preencha `GROQ_API_KEY` em `.env` e reinicie o servidor. O padrão é o GPT-OSS 20B hospedado pela Groq, com busca na web e links validados de fontes veterinárias. A Groq recebe a pergunta e os últimos turnos daquela conversa. Prontuário, perfil e histórico de rotina ficam no PetCare. Evite incluir dados pessoais na pergunta. [Busca na Groq](https://console.groq.com/docs/tool-use/built-in-tools/browser-search) · [Limites da Groq](https://console.groq.com/docs/rate-limits)
 
 **Rotina do pet** consulta o histórico e a agenda após a seleção do pet. Funciona sem chave. Experimente *“Quando foi o último banho?”* ou *“Dei banho ontem”*. O cuidado sugerido é gravado somente após a sua confirmação. Alertas locais de emergência também funcionam sem chave.
 

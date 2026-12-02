@@ -34,7 +34,7 @@ flowchart LR
     DB -->|"Produção"| PG[("PostgreSQL")]
     DB -->|"Desenvolvimento"| SQ[("SQLite")]
     AUTH -->|"Confirmação e recuperação"| MAIL["Resend ou SMTP"]
-    AI -->|"Perguntas gerais"| OAI["OpenAI Responses e busca"]
+    AI -->|"Perguntas gerais"| GROQ["GroqCloud e busca"]
     AI -.->|"Revisão estrutural opcional"| PRO["Endpoint compatível"]
     AI -.->|"Metadados opcionais"| LF["Langfuse"]
 ```
@@ -57,7 +57,7 @@ O FastAPI resolve o perfil e o recurso em cada requisição autenticada. A sess�
 
 | Caminho | Dados usados | Resultado |
 | --- | --- | --- |
-| Dúvidas gerais | Texto digitado e até seis mensagens recentes da conversa. A OpenAI recebe esse conteúdo quando configurada. | Resposta educativa com citações associadas a fontes de domínios veterinários autorizados. O sistema pede detalhes quando não encontra base suficiente. |
+| Dúvidas gerais | Texto digitado e até seis mensagens recentes da conversa. A Groq recebe esse conteúdo quando configurada. | Resposta educativa com links de fontes de domínios veterinários autorizados. O sistema pede detalhes quando não encontra base suficiente. |
 | Rotina do pet | Histórico e agenda do pet selecionado e autorizado. O processamento ocorre no servidor PetCare. | Consulta a registros e proposta de cuidado. Para registrar, o tutor revisa e confirma. |
 | Alerta local | Texto com sinais de urgência ou suspeita de ingestão que correspondem às regras locais. | Orientação imediata para buscar atendimento veterinário, disponível mesmo sem configuração do modelo. |
 | Revisão profissional | Campos do rascunho no PetCare. A integração opcional recebe apenas indicadores de preenchimento e consistência. | Achados estruturais para revisão de um veterinário. |
@@ -68,9 +68,9 @@ A conversa geral funciona antes do cadastro de um pet. Perfil, prontuário e his
 
 | Ambiente | Aplicação | Banco | Serviços externos |
 | --- | --- | --- | --- |
-| Desenvolvimento regular | `python run.py` inicia o Uvicorn em loopback. | SQLite por padrão. Pode usar PostgreSQL via `DATABASE_URL`. | E-mail real quando configurado. Código de verificação e recuperação no terminal no modo local. Perguntas gerais usam `OPENAI_API_KEY` quando definida. |
+| Desenvolvimento regular | `python run.py` inicia o Uvicorn em loopback. | SQLite por padrão. Pode usar PostgreSQL via `DATABASE_URL`. | E-mail real quando configurado. Código de verificação e recuperação no terminal no modo local. Perguntas gerais usam `GROQ_API_KEY` quando definida. |
 | Demonstração | `python run.py --demo` ativa os perfis fictícios localmente. | `data/demo.sqlite3`, separado da base regular. | Habilitados conforme a configuração local. Use dados fictícios. |
-| Produção | A Vercel executa o mesmo `app.py`, com HTTPS e cookies Secure. | PostgreSQL com TLS via `DATABASE_URL`. A URL com pool do Neon é a opção descrita no guia. | O provedor de e-mail entrega códigos. A OpenAI executa a pesquisa quando a chave está configurada. |
+| Produção | A Vercel executa o mesmo `app.py`, com HTTPS e cookies Secure. | PostgreSQL com TLS via `DATABASE_URL`. A URL com pool do Neon é a opção descrita no guia. | O provedor de e-mail entrega códigos. A Groq executa a pesquisa quando a chave está configurada. |
 
 O GitHub armazena e versiona o código. A Vercel publica a interface e executa a API no mesmo domínio. O GitHub Pages entrega arquivos estáticos e, se adotado para a interface, exige hospedagem separada para a API e adaptação do login. A configuração, as credenciais e o banco de Preview ficam em um ambiente próprio.
 

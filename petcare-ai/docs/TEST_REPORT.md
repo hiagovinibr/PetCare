@@ -5,7 +5,7 @@
 - A suíte Python passou em 13 de 13 casos com SQLite e com PostgreSQL 17 local. Cobre contas, isolamento de acesso, recuperação de senha, reenvio de confirmação, agenda, documentos e contrato da Responses API. A resposta do provedor foi simulada para testar citações, indisponibilidade e ausência de dados de perfil no payload.
 - Em PostgreSQL 17 local, foram exercitados migração e importação da base SQLite, login de conta importada, histórico, confirmação idempotente de cuidado, acesso do veterinário com TOTP, publicação de PDF e exportação do prontuário em ZIP.
 - Em Microsoft Edge, foram exercitados os perfis de teste e a interface do assistente em desktop e celular. Os registros da rotina e os alertas locais foram processados pela API. As citações foram verificadas com uma resposta de teste. A suíte de renderização JavaScript passou em 30 cenários.
-- A conferência com as credenciais de OpenAI e e-mail e com o banco remoto deve ser feita no ambiente publicado, seguindo o [roteiro de publicação](PUBLICACAO.md#6-confira-a-publicação).
+- Os testes da Responses API acima se referem à integração anterior. Na versão atual, confira a Groq, a entrega de e-mail e o banco remoto no ambiente publicado. [Roteiro de publicação](PUBLICACAO.md#6-confira-a-publicação)
 
 ## Resultados da versão 2.0
 

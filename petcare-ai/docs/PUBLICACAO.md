@@ -1,6 +1,6 @@
 # Publicar o PetCare AI
 
-O projeto usa GitHub para o código, Vercel para a interface e a API FastAPI e Neon para o banco PostgreSQL. Cadastro e recuperação de senha usam e-mail transacional. O assistente usa uma chave da OpenAI no servidor. O GitHub Pages hospeda arquivos estáticos. Para usar Pages na interface, seria preciso hospedar a API em outro serviço e adaptar a configuração de login e origem do navegador. [Vercel e FastAPI](https://vercel.com/docs/frameworks/backend/fastapi) · [GitHub Pages](https://docs.github.com/en/pages/getting-started-with-github-pages/what-is-github-pages)
+O projeto usa GitHub para o código, Vercel para a interface e a API FastAPI e Neon para o banco PostgreSQL. Cadastro e recuperação de senha usam e-mail transacional. O assistente usa uma chave da Groq no servidor. O GitHub Pages hospeda arquivos estáticos. Para usar Pages na interface, seria preciso hospedar a API em outro serviço e adaptar a configuração de login e origem do navegador. [Vercel e FastAPI](https://vercel.com/docs/frameworks/backend/fastapi) · [GitHub Pages](https://docs.github.com/en/pages/getting-started-with-github-pages/what-is-github-pages)
 
 ## 1. Envie o código ao GitHub
 
@@ -27,8 +27,8 @@ Confira no segundo `git status` se ficaram de fora credenciais, `.env` e bancos 
 
 ## 3. Configure e-mail e IA
 
-- **E-mail pelo Resend.** Adicione um domínio que você controla e publique os registros DNS solicitados. Depois da verificação, crie uma chave de envio e escolha um remetente desse domínio, como `PetCare <conta@seu-dominio.com.br>`. Se já tiver SMTP transacional, pode usá-lo com STARTTLS na porta 587. [Domínios no Resend](https://resend.com/docs/dashboard/domains/introduction) · [Envio de e-mail na Vercel](https://vercel.com/kb/guide/sending-emails-from-an-application-on-vercel)
-- **IA pela OpenAI.** Crie uma chave em um projeto da API com faturamento ou créditos configurados. O padrão é `gpt-5.4-mini` com busca na web. Se quiser trocar de modelo, escolha um que suporte a Responses API, busca na web e nível de raciocínio `low`. [Configurar a API da OpenAI](https://developers.openai.com/api/docs/quickstart) · [Busca na web](https://developers.openai.com/api/docs/guides/tools-web-search)
+- **E-mail pelo Resend.** Adicione um domínio que você controla e publique os registros DNS solicitados. Depois da verificação, crie uma chave de envio e escolha um remetente desse domínio, como `PetCare <conta@seu-dominio.com.br>`. O remetente `onboarding@resend.dev` serve para testes restritos. Se já tiver SMTP transacional, pode usá-lo com STARTTLS na porta 587. [Domínios no Resend](https://resend.com/docs/dashboard/domains/introduction) · [Envio de e-mail na Vercel](https://vercel.com/kb/guide/sending-emails-from-an-application-on-vercel)
+- **IA pela Groq.** Crie uma chave no GroqCloud. O padrão é `openai/gpt-oss-20b`, disponível no plano gratuito dentro da cota da conta. Se trocar de modelo, escolha um com suporte à ferramenta `browser_search` e nível de raciocínio `low`. [Chaves da Groq](https://console.groq.com/keys) · [Limites de uso](https://console.groq.com/docs/rate-limits)
 
 ## 4. Importe o projeto na Vercel
 
@@ -41,10 +41,11 @@ Confira no segundo `git status` se ficaram de fora credenciais, `.env` e bancos 
 | `PETCARE_ENV` | `production` |
 | `DATABASE_URL` | URL PostgreSQL com pool e TLS copiada do Neon |
 | `RESEND_API_KEY` | Chave de envio, se usar Resend |
-| `SMTP_FROM` | Remetente autorizado no provedor de e-mail |
+| `RESEND_FROM` | Remetente autorizado no Resend. `SMTP_FROM` também é aceito para configurações existentes. |
+| `SMTP_FROM` | Remetente autorizado, se usar SMTP |
 | `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASSWORD` | Use com SMTP. A porta padrão é `587` |
-| `OPENAI_API_KEY` | Chave do projeto na OpenAI |
-| `OPENAI_MODEL` | Opcional, com padrão `gpt-5.4-mini` |
+| `GROQ_API_KEY` | Chave do projeto no GroqCloud |
+| `GROQ_MODEL` | Opcional, com padrão `openai/gpt-oss-20b` |
 | `AI_DAILY_LIMIT` | Opcional, com padrão de 300 consultas por janela de 24 horas para o projeto e até 30 por tutor |
 | `PETCARE_ORIGIN` | Opcional. Origem canônica completa, por exemplo `https://petcare.exemplo.com.br`, sem caminho. Se definir, use esse endereço para acessar o site. |
 
@@ -83,4 +84,6 @@ Entre na conta e configure a autenticação em duas etapas em um aplicativo aute
 3. Em **Assistente IA → Dúvidas gerais**, pergunte *“Posso oferecer morango ao meu cachorro?”* e depois *“E se for congelado?”*. Confira se as fontes aparecem e abrem. Use **Rotina do pet** para testar *“Dei banho ontem”* e confirme o registro.
 4. Com contas de teste, exercite o cadastro profissional, a aprovação pelo gestor, a autorização do tutor, o envio de um PDF (até 3 MB na Vercel) e a exportação de prontuário. Antes de receber registros clínicos reais, revise os pontos de [segurança do projeto](SECURITY.md).
 
-Se a página abre e o cadastro falha, confira o domínio remetente e os registros de envio no provedor de e-mail. Se a API retorna erro de início, confira `DATABASE_URL` e os **Runtime Logs** na Vercel. Se só as perguntas gerais estiverem indisponíveis, confira a chave, o acesso ao modelo, os limites da API e a página de observabilidade do gestor.
+Se o botão **Criar conta** não aparecer, abra `/api/config` no mesmo domínio e confira `registration_available`. Se estiver `false`, revise as variáveis do provedor de e-mail no ambiente publicado. Se a conta foi criada e o envio falhou, confira **Runtime Logs** na Vercel e os registros do provedor. Um `HTTP 403` do Resend pode indicar que o remetente precisa de um domínio verificado. Após corrigir a configuração, use **Confirmar meu e-mail → Reenviar código** para concluir a conta existente. [Diagnóstico de envio do Resend](https://resend.com/changelog/improved-logs-visibility)
+
+Se a API retornar erro ao iniciar, confira `DATABASE_URL` e os **Runtime Logs** na Vercel. Se só as perguntas gerais estiverem indisponíveis, confira `GROQ_API_KEY`, o acesso ao modelo e os limites da conta na Groq.

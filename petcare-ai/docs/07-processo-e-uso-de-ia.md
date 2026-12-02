@@ -11,7 +11,7 @@ O PetCare AI usa IA no assistente de dúvidas gerais e oferece uma integração 
 | Alerta local | Frases selecionadas que indicam sinais graves ou suspeita de ingestão tóxica. | Orientação para buscar atendimento veterinário urgente, disponível mesmo durante uma falha do provedor. |
 | Revisão profissional | Regras de preenchimento e unidade do rascunho. A integração remota opcional recebe apenas indicadores estruturais. | Lista de campos a conferir. O veterinário é responsável pelo conteúdo clínico do atendimento. |
 
-O assistente geral usa a Responses API com `gpt-5.4-mini` como modelo padrão, busca limitada a domínios selecionados em `ai.py` e `store: false` na requisição. As citações vêm das anotações validadas da API. Perfis de pets, prontuários e registros de rotina ficam no PetCare. A interface orienta o tutor a evitar dados pessoais na pergunta. Os limites por tutor e por projeto ajudam a controlar o consumo.
+O assistente geral usa a API de chat da Groq com GPT-OSS 20B como modelo padrão e informa à ferramenta de busca os domínios selecionados em `ai.py`. O backend valida os links retornados pela ferramenta. Perfis de pets, prontuários e registros de rotina ficam no PetCare. A interface orienta o tutor a evitar dados pessoais na pergunta. Os limites por tutor e por projeto ajudam a controlar o consumo.
 
 ## Processo de desenvolvimento
 

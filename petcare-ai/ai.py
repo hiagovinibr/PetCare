@@ -22,6 +22,9 @@ URGENT_ANSWER = "Procure atendimento veterinário de urgência agora. Não esper
 TOXIC_INGESTION = r"\b(?:comeu|ingeriu|engoliu|lambeu|bebeu|dei|pegou|roubou|se intoxicou|acabou de comer)\b"
 TOXIC_INGREDIENTS = r"\b(?:chocolates?|cacau|cafeina|cafe|uvas?(?:-passas?)?|passas?|xilitol|xylitol|cebolas?|alho|macadamias?|alcool|massa crua|veneno)\b"
 MARKDOWN_LINK = re.compile(r"\[([^\]]+)\]\(https?://[^\s)]+\)")
+GROQ_SEARCH_MARKER = re.compile(r"〖\d+†[^〗\n]*〗")
+GROQ_CHAT_URL = "https://api.groq.com/openai/v1/chat/completions"
+GROQ_DEFAULT_MODEL = "openai/gpt-oss-20b"
 
 
 class KnowledgeUnavailable(Exception):
@@ -30,7 +33,7 @@ class KnowledgeUnavailable(Exception):
 
 def norm(s):return "".join(c for c in unicodedata.normalize("NFD",s.lower()) if unicodedata.category(c)!="Mn")
 def knowledge_enabled():
-    return bool(os.getenv("OPENAI_API_KEY", "").strip())
+    return bool(os.getenv("GROQ_API_KEY", "").strip())
 
 
 def professional_ai_enabled():
@@ -69,10 +72,10 @@ def safety_answer(text):
     return {"intent": "safety", "answer": answer, "sources": sources, "mode": "local"}
 
 
-def verified_source(annotation):
-    url = annotation.get("url", "")
-    title = annotation.get("title", "")
-    if annotation.get("type") != "url_citation" or not isinstance(url, str) or not isinstance(title, str):
+def verified_source(result):
+    url = result.get("url")
+    title = result.get("title") or ""
+    if not isinstance(url, str) or not isinstance(title, str):
         return None
     if re.search(r"[\\\x00-\x20\x7f]", url):
         return None
@@ -88,35 +91,23 @@ def verified_source(annotation):
 
 
 def read_knowledge_response(data):
-    if data.get("status") != "completed":
+    choices = data.get("choices") or []
+    if not choices or choices[0].get("finish_reason") != "stop":
         raise KnowledgeUnavailable
-    texts, sources = [], {}
-    for item in data.get("output", []):
-        if item.get("type") != "message" or item.get("role") != "assistant":
-            continue
-        for part in item.get("content", []):
-            if part.get("type") != "output_text":
-                continue
-            text = part["text"]
-            hyperlinks = list(MARKDOWN_LINK.finditer(text))
-            markers = {}
-            for annotation in part.get("annotations", []):
-                source = verified_source(annotation)
-                if source:
-                    number = len(sources) + 1
-                    number, _ = sources.setdefault(source["url"], (number, source))
-                    end = annotation.get("end_index")
-                    if not isinstance(end, int) or not 0 < end <= len(text):
-                        end = len(text)
-                    end = next((link.end() for link in hyperlinks if link.start() <= end < link.end()), end)
-                    markers.setdefault(end, set()).add(number)
-            for position in sorted(markers, reverse=True):
-                badges = "".join(f" 【{number}】" for number in sorted(markers[position]))
-                text = text[:position] + badges + text[position:]
-            texts.append(text)
-    answer = "\n\n".join(texts).strip()
-    # Citation URLs are rendered as separate links from validated API annotations.
-    answer = MARKDOWN_LINK.sub(r"\1", answer)
+    message = choices[0]["message"]
+    content = message.get("content") or ""
+    if message.get("role") != "assistant" or not isinstance(content, str):
+        raise KnowledgeUnavailable
+    sources = {}
+    for tool in message.get("executed_tools") or []:
+        browser = tool.get("browser_results") or []
+        search = (tool.get("search_results") or {}).get("results") or []
+        for result in (*browser, *search):
+            source = verified_source(result)
+            if source:
+                sources.setdefault(source["url"], source)
+    # Only URLs returned by the search tool can become clickable references.
+    answer = MARKDOWN_LINK.sub(r"\1", GROQ_SEARCH_MARKER.sub("", content)).strip()
     if not answer or not sources:
         return {
             "intent": "clarify",
@@ -126,7 +117,7 @@ def read_knowledge_response(data):
         }
     return {
         "intent": "knowledge", "answer": answer,
-        "sources": [source for _, source in sources.values()], "mode": "generativa",
+        "sources": list(sources.values()), "mode": "generativa",
     }
 
 
@@ -136,33 +127,34 @@ def knowledge_answer(text, history=()):
     if safety:
         record("tutor-knowledge", local_meta(), start)
         return safety
-    if not knowledge_enabled():
+    key = os.getenv("GROQ_API_KEY", "").strip()
+    if not key:
         raise KnowledgeUnavailable
 
     meta = {"mode": "generativa", "status": "error", "remote": "disabled"}
     try:
         # The only conversation input is the text entered for general questions.
+        instructions = (PROMPTS / "knowledge.txt").read_text(encoding="utf-8")
+        instructions += "\nDomínios veterinários autorizados: " + ", ".join(VET_DOMAINS) + "."
         payload = {
-            "model": os.getenv("OPENAI_MODEL", "").strip() or "gpt-5.4-mini",
-            "instructions": (PROMPTS / "knowledge.txt").read_text(encoding="utf-8"),
-            "input": [*history, {"role": "user", "content": text}],
-            "tools": [{"type": "web_search", "filters": {"allowed_domains": list(VET_DOMAINS)}}],
+            "model": os.getenv("GROQ_MODEL", "").strip() or GROQ_DEFAULT_MODEL,
+            "messages": [{"role": "system", "content": instructions}, *history, {"role": "user", "content": text}],
+            "tools": [{"type": "browser_search"}],
             "tool_choice": "required",
-            "reasoning": {"effort": "low"},
-            "max_tool_calls": 3,
-            "max_output_tokens": 1600,
-            "store": False,
+            "search_settings": {"include_domains": list(VET_DOMAINS)},
+            "reasoning_effort": "low",
+            "max_completion_tokens": 2200,
         }
         with httpx.Client(timeout=httpx.Timeout(45, connect=6), follow_redirects=False) as http:
             response = http.post(
-                "https://api.openai.com/v1/responses",
-                headers={"Authorization": "Bearer " + os.environ["OPENAI_API_KEY"].strip()},
+                GROQ_CHAT_URL,
+                headers={"Authorization": "Bearer " + key},
                 json=payload,
             )
             response.raise_for_status()
             data = response.json()
         usage = data.get("usage") or {}
-        meta.update(input=usage.get("input_tokens"), output=usage.get("output_tokens"))
+        meta.update(input=usage.get("prompt_tokens"), output=usage.get("completion_tokens"))
         answer = read_knowledge_response(data)
         meta["status"] = "ok" if answer["sources"] else "no_evidence"
         return answer

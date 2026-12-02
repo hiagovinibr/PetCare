@@ -34,7 +34,7 @@ O projeto tem um modo regular com contas próprias e um modo local de demonstra�
 | RNF-01 | Interface em português brasileiro, adaptada ao celular e ao computador | Exercitar login, navegação, troca de modo do assistente e registro de cuidado com mouse, toque e teclado. Conferir foco visível e mensagens de erro legíveis. |
 | RNF-02 | Sessões seguras e autorização no servidor | Conferir o uso de HTTPS em produção, o cookie seguro e o bloqueio de mutações sem proteção contra CSRF. Repetir testes de autorização com dois tutores e duas clínicas. |
 | RNF-03 | Privacidade e rastreabilidade da IA | Inspecionar a chamada de dúvidas gerais e verificar o envio apenas da pergunta e do trecho recente da conversa. Para uma resposta com evidência, conferir se as citações clicáveis correspondem a fontes autorizadas. Verificar métricas sem conteúdo clínico. |
-| RNF-04 | Persistência e operação em produção | Publicar a API e o site com PostgreSQL, serviço de e-mail e OpenAI configurados. Após reinício, verificar conta, pet e registro já criados. Exercitar confirmação e recuperação com destinatário real, além de uma resposta da IA com fontes. |
+| RNF-04 | Persistência e operação em produção | Publicar a API e o site com PostgreSQL, serviço de e-mail e Groq configurados. Após reinício, verificar conta, pet e registro já criados. Exercitar confirmação e recuperação com destinatário real, além de uma resposta da IA com fontes. |
 
 ## Regras de produto
 

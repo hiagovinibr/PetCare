@@ -230,47 +230,56 @@ def otp_counter(secret,code,last):
             if hmac.compare_digest(expected,code):return count
     except (ValueError,TypeError,binascii.Error):pass
     return None
-def mail_configured():
-    return bool(os.getenv("SMTP_HOST") or (os.getenv("RESEND_API_KEY") and os.getenv("SMTP_FROM")))
+def mail_configuration():
+    smtp_sender = os.getenv("SMTP_FROM", "").strip()
+    resend_sender = os.getenv("RESEND_FROM", "").strip() or smtp_sender
+    if os.getenv("RESEND_API_KEY", "").strip() and resend_sender:
+        return "resend", resend_sender
+    if os.getenv("SMTP_HOST", "").strip() and (smtp_sender or not hosted()):
+        return "smtp", smtp_sender or "petcare@localhost"
+    return None
 
 def local_verification():
-    return not hosted() and not mail_configured() and os.getenv("PETCARE_LOCAL_VERIFICATION", "1") == "1"
+    return not hosted() and not mail_configuration() and os.getenv("PETCARE_LOCAL_VERIFICATION", "1") == "1"
 
 def code_expiring_in(minutes):
     return (datetime.now(timezone.utc) + timedelta(minutes=minutes)).isoformat(timespec="seconds")
 
 def email_code(email, code, *, reset=False):
-    if not mail_configured():
+    config = mail_configuration()
+    if not config:
         if not local_verification():
             err(503, "O envio de e-mail está temporariamente indisponível.")
         label = "recuperação" if reset else "verificação"
         print(f"PetCare: código local de {label} para {email}: {code}", flush=True)
         return "terminal"
 
-    sender = os.getenv("SMTP_FROM", "petcare@localhost")
+    provider, sender = config
     subject = "Redefina sua senha no PetCare" if reset else "Confirme seu e-mail no PetCare"
     screen = "redefinição de senha" if reset else "confirmação de e-mail"
     minutes = 20 if reset else 30
     message = f"Copie o código abaixo na tela de {screen}. Ele expira em {minutes} minutos.\n\n{code}"
     try:
-        resend_key = os.getenv("RESEND_API_KEY")
-        if resend_key and os.getenv("SMTP_FROM"):
+        if provider == "resend":
             response = httpx.post(
                 "https://api.resend.com/emails", timeout=8,
-                headers={"Authorization": "Bearer " + resend_key},
+                headers={"Authorization": "Bearer " + os.environ["RESEND_API_KEY"].strip()},
                 json={"from": sender, "to": [email], "subject": subject, "text": message},
             )
             response.raise_for_status()
             return "email"
         m=EmailMessage();m["Subject"]=subject;m["From"]=sender;m["To"]=email
         m.set_content(message)
-        with smtplib.SMTP(os.environ["SMTP_HOST"],int(os.getenv("SMTP_PORT","587")),timeout=8) as smtp:
+        with smtplib.SMTP(os.environ["SMTP_HOST"].strip(),int(os.getenv("SMTP_PORT","587")),timeout=8) as smtp:
             smtp.starttls(context=create_default_context())
             if os.getenv("SMTP_USER"):smtp.login(os.environ["SMTP_USER"],os.environ["SMTP_PASSWORD"])
             smtp.send_message(m)
         return "email"
-    except (httpx.HTTPError, OSError, KeyError, ValueError):
-        err(503, "O envio de e-mail falhou. Tente novamente em instantes.")
+    except httpx.HTTPStatusError as exc:
+        LOG.warning("Provedor de e-mail %s rejeitou o envio (HTTP %s).", provider, exc.response.status_code)
+    except (httpx.HTTPError, OSError, KeyError, ValueError) as exc:
+        LOG.warning("Falha de envio pelo provedor de e-mail %s (%s).", provider, type(exc).__name__)
+    err(503, "O envio de e-mail falhou. Tente novamente em instantes.")
 def owner_pet(con,u,pid):
     p=row(con,"SELECT * FROM pets WHERE id=? AND owner_id=?",(pid,u["id"]))
     if not p:err(404,"Pet não encontrado.")
@@ -305,7 +314,7 @@ def config():
     return {
         "demo": DEMO(), "ai_mode": ai.mode(), "ai_sources": ai.knowledge_enabled(),
         "langfuse_configured": bool(os.getenv("LANGFUSE_PUBLIC_KEY") and os.getenv("LANGFUSE_SECRET_KEY")),
-        "local_verification": local_verification(), "registration_available": mail_configured() or local_verification(),
+        "local_verification": local_verification(), "registration_available": bool(mail_configuration()) or local_verification(),
         "max_pdf_mb": max_pdf_mb(),
     }
 @app.post("/api/auth/demo")
@@ -326,7 +335,7 @@ def register(req:Request,body:Register):
     if email.endswith("@demo.invalid"):err(422,"Domínio reservado.")
     if len(set(body.password))<5:err(422,"Use uma senha mais variada.")
     if body.role=="vet" and (not body.company or not body.crm or body.uf.upper() not in UFS):err(422,"Informe CRMV, UF e empresa.")
-    if not (mail_configured() or local_verification()):err(503,"Serviço de e-mail indisponível.")
+    if not (mail_configuration() or local_verification()):err(503,"Serviço de e-mail indisponível.")
     code=secrets.token_urlsafe(24); user=uid()
     # Mail is sent only to the address submitted for this verification action.
     with db(True) as con:
@@ -341,12 +350,12 @@ def register(req:Request,body:Register):
     try:
         delivery = email_code(email, code)
     except HTTPException:
-        err(503, "O cadastro foi recebido. Abra a confirmação de e-mail para reenviar o código.")
+        delivery = "failed"
     return {"ok":True,"delivery":delivery}
 
 def request_auth_code(req, body, *, reset):
     if DEMO():err(403,"Use o modo regular para acessar sua conta.")
-    if not (mail_configured() or local_verification()):err(503,"Serviço de e-mail indisponível.")
+    if not (mail_configuration() or local_verification()):err(503,"Serviço de e-mail indisponível.")
     email = valid_email(body.email)
     action = "password-forgot" if reset else "verification-resend"
     throttle(f"{action}:{ip(req)}", 10, 300)
@@ -370,7 +379,7 @@ def request_auth_code(req, body, *, reset):
             email_code(email, code, reset=reset)
         except HTTPException:
             # Preserve a neutral response even when delivery to an existing account fails.
-            LOG.warning("Falha ao entregar código de acesso (%s).", action)
+            pass
     return {"message": "Se a conta estiver apta, o código será enviado ao e-mail informado."}
 
 @app.post("/api/auth/verification/resend")

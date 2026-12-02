@@ -28,7 +28,7 @@ Um piloto pode observar os dois canais de entrada separadamente. Começar com co
 | Componente | Papel na operação | Base para estimar custo |
 | --- | --- | --- |
 | Vercel e PostgreSQL | Hospedar a API, o site e os dados | Tráfego, tempo de execução, volume armazenado, anexos e cópias de segurança |
-| OpenAI | Responder às dúvidas gerais com pesquisa de fontes | Consultas, tokens, uso de busca e orçamento diário |
+| GroqCloud | Responder às dúvidas gerais com pesquisa de fontes | Consultas, tokens e cotas de uso |
 | E-mail transacional | Confirmar cadastros e recuperar contas | Envios, reenvios e condições do provedor |
 | Atendimento e verificação | Validar cadastros profissionais e apoiar os perfis | Tempo por validação e por chamado |
 
