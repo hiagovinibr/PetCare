@@ -1,0 +1,464 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>PetCare AI | Wireframe simulado</title>
+  <style>
+    :root {
+      color-scheme: light;
+      --background: #f2f3ed;
+      --surface: #fffdf7;
+      --ink: #183327;
+      --muted: #45564d;
+      --line: #c8d3c6;
+      --green: #245840;
+      --accent: #e6eee3;
+      --notice: #fdefe0;
+      --focus: #195c80;
+      font-family: system-ui, sans-serif;
+      line-height: 1.5;
+    }
+    * { box-sizing: border-box; }
+    [hidden] { display: none !important; }
+    body { margin: 0; color: var(--ink); background: var(--background); }
+    h1, h2, h3, p, dl { margin-top: 0; }
+    h1 { margin-bottom: .35rem; font-size: clamp(1.75rem, 5vw, 2.5rem); line-height: 1.15; }
+    h2 { margin-bottom: .7rem; font-size: 1.2rem; }
+    h3 { margin-bottom: .25rem; font-size: 1rem; }
+    p, dl { margin-bottom: 1rem; }
+    small, .muted { color: var(--muted); }
+    a { color: var(--green); }
+    header { background: var(--surface); border-bottom: 1px solid var(--line); }
+    header > div, main { width: min(100% - 2rem, 68rem); margin-inline: auto; }
+    .bar, .row, nav, .actions { display: flex; align-items: center; flex-wrap: wrap; gap: .65rem; }
+    .bar { justify-content: space-between; min-height: 4rem; padding-block: .45rem; }
+    .brand { color: var(--green); font-size: 1.2rem; font-weight: 750; }
+    .tag { border: 1px solid var(--line); border-radius: 999px; padding: .15rem .65rem; font-size: .83rem; }
+    nav { padding-bottom: .6rem; }
+    main { padding-block: 2rem 3rem; }
+    .skip { position: absolute; top: .4rem; left: 1rem; transform: translateY(-180%); }
+    .skip:focus { z-index: 1; transform: none; }
+    .page-head { margin-bottom: 1.25rem; }
+    .intro { padding-block: clamp(.5rem, 4vw, 3rem); }
+    .intro h1 { font-family: Georgia, serif; font-weight: 500; }
+    .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 16.5rem), 1fr)); gap: 1rem; }
+    .split { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 1fr); gap: 1rem; }
+    .pet-layout { grid-template-columns: minmax(0, 1fr) minmax(0, 2fr); }
+    .stack { display: grid; gap: .75rem; align-content: start; }
+    .card { min-width: 0; padding: clamp(.9rem, 2.5vw, 1.35rem); background: var(--surface); border: 1px solid var(--line); border-radius: 1rem; }
+    .card p:last-child, .card dl:last-child { margin-bottom: 0; }
+    .selectable { text-align: start; border: 1px solid var(--line); background: var(--surface); border-radius: .85rem; min-height: 4rem; padding: .75rem 1rem; }
+    .selectable strong, .selectable span { display: block; }
+    .selectable span { color: var(--muted); font-weight: 400; }
+    button, select, textarea { font: inherit; color: inherit; }
+    button, select { min-height: 44px; }
+    button { cursor: pointer; font-weight: 650; }
+    button:disabled { cursor: default; opacity: .65; }
+    button, select, textarea, .skip { border: 1px solid var(--line); border-radius: .55rem; padding: .45rem .75rem; background: var(--surface); }
+    button:hover:enabled { border-color: var(--green); }
+    button[aria-current="page"], button[aria-pressed="true"] { background: var(--accent); border-color: var(--green); }
+    .primary { background: var(--green); color: #fff; border-color: var(--green); }
+    .notice { background: var(--notice); border-color: #dfbf9c; }
+    :focus-visible { outline: 3px solid var(--focus); outline-offset: 3px; }
+    .list { list-style: none; margin: 0; padding: 0; }
+    .list > li { border-top: 1px solid var(--line); padding-block: .7rem; }
+    .list > li:first-child { border-top: 0; }
+    .item { justify-content: space-between; }
+    .item p { margin: 0; }
+    label { display: block; font-weight: 650; margin-bottom: .3rem; }
+    textarea { display: block; width: 100%; min-height: 5.5rem; resize: vertical; }
+    .composer { align-items: end; }
+    .composer > div { flex: 1 1 13rem; }
+    .thread { margin-top: 1rem; overflow-wrap: anywhere; }
+    .bubble { padding: .65rem .8rem; margin-top: .65rem; border-radius: .65rem; background: var(--accent); }
+    .bubble.ask { background: var(--background); }
+    .proposal { margin-top: .8rem; }
+    .status { color: var(--green); font-weight: 650; min-height: 1.5rem; margin-top: 1rem; margin-bottom: 0; }
+    .status:empty { margin-top: 0; min-height: 0; }
+    .when { color: var(--muted); font-weight: 500; }
+    .table { width: 100%; border-collapse: collapse; text-align: left; }
+    .table th, .table td { padding: .55rem; border-bottom: 1px solid var(--line); }
+    .table caption { text-align: start; font-weight: 700; }
+    @media (max-width: 44rem) {
+      main { padding-block: 1rem 2rem; }
+      .split { grid-template-columns: minmax(0, 1fr); }
+    }
+    @media (max-width: 25rem) {
+      .row { align-items: stretch; }
+      .composer button { width: 100%; }
+      .table th, .table td { padding-inline: .3rem; }
+    }
+  </style>
+</head>
+<body>
+  <a class="skip" href="#main">Pular para o conteúdo</a>
+  <header>
+    <div class="bar">
+      <span class="brand">PetCare AI</span>
+      <div class="row">
+        <span class="tag">Wireframe · dados fictícios</span>
+        <button type="button" id="change-role" hidden>Trocar perfil</button>
+      </div>
+    </div>
+    <div><nav id="navigation" aria-label="Navegação do perfil" hidden></nav></div>
+  </header>
+  <main id="main" tabindex="-1">
+    <section id="entry" class="intro" data-view>
+      <div class="page-head">
+        <h1 tabindex="-1">Cuidado diário para cães e gatos</h1>
+        <p class="muted">Escolha um perfil para navegar pelo protótipo. As interações usam exemplos fictícios.</p>
+      </div>
+      <div class="grid">
+        <button type="button" class="selectable" data-role="tutor"><strong>Sou tutor</strong><span>Pets, agenda e assistente</span></button>
+        <button type="button" class="selectable" data-role="vet"><strong>Sou veterinário</strong><span>Pacientes, atendimentos e revisão</span></button>
+        <button type="button" class="selectable" data-role="admin"><strong>Sou gestor</strong><span>Verificações e observabilidade</span></button>
+      </div>
+    </section>
+
+    <section id="tutor-home" data-view hidden>
+      <div class="page-head"><h1 tabindex="-1">Início</h1><p class="muted">Acompanhe os cuidados dos seus pets.</p></div>
+      <div class="grid">
+        <article class="card">
+          <h2>Seus pets</h2><p>Lua, cadela, e Nino, gato.</p>
+          <button type="button" data-target="pets">Abrir meus pets</button>
+        </article>
+        <article class="card">
+          <h2>Agenda</h2><p id="pending-count"></p>
+          <button type="button" data-target="agenda">Abrir agenda</button>
+        </article>
+        <article class="card">
+          <h2>Dúvidas sobre cuidados?</h2><p>Pergunte sobre alimentos, comportamento e hábitos.</p>
+          <button type="button" class="primary" data-target="assistant">Abrir assistente</button>
+        </article>
+      </div>
+    </section>
+
+    <section id="pets" data-view hidden>
+      <div class="page-head"><h1 tabindex="-1">Meus pets</h1><p class="muted">Selecione um pet para consultar o perfil.</p></div>
+      <div class="split pet-layout">
+        <div class="stack" role="group" aria-label="Perfis dos pets">
+          <button type="button" class="selectable" data-pet="lua" aria-pressed="true"><strong>Lua</strong><span>Cadela · 5 anos</span></button>
+          <button type="button" class="selectable" data-pet="nino" aria-pressed="false"><strong>Nino</strong><span>Gato · 3 anos</span></button>
+        </div>
+        <article class="card" aria-labelledby="pet-name">
+          <h2 id="pet-name">Lua</h2><p id="pet-species"></p>
+          <h3>Histórico de cuidados</h3><ul class="list" id="pet-history"></ul>
+        </article>
+      </div>
+    </section>
+
+    <section id="agenda" data-view hidden>
+      <div class="page-head"><h1 tabindex="-1">Agenda</h1><p class="muted">Consulte os cuidados programados e marque o que já foi feito.</p></div>
+      <article class="card"><h2>Atividades</h2><ul id="tasks" class="list"></ul></article>
+    </section>
+
+    <section id="assistant" data-view hidden>
+      <div class="page-head"><h1 tabindex="-1">Assistente IA</h1><p class="muted">Alimentação, comportamento e rotina para cães e gatos.</p></div>
+      <div class="split">
+        <article class="card">
+          <h2>Conversa de exemplo</h2>
+          <div class="actions" role="group" aria-label="Escopo do assistente">
+            <button type="button" data-scope="general" aria-pressed="true">Dúvidas gerais</button>
+            <button type="button" data-scope="routine" aria-pressed="false">Rotina do pet</button>
+          </div>
+          <form id="chat-form" class="stack" style="margin-top: 1rem">
+            <div id="routine-pet" hidden>
+              <label for="chat-pet">Pet</label>
+              <select id="chat-pet"><option value="lua">Lua</option><option value="nino">Nino</option></select>
+            </div>
+            <div class="row composer">
+              <div><label for="question">Sua mensagem</label><textarea id="question" maxlength="300" required aria-describedby="chat-hint"></textarea></div>
+              <button type="submit" class="primary">Enviar</button>
+            </div>
+            <small id="chat-hint"></small>
+            <div class="actions" id="chat-topics" aria-label="Sugestões de mensagens"></div>
+          </form>
+          <div id="thread" class="thread" aria-label="Mensagens"></div>
+          <section class="card proposal" id="proposal" aria-labelledby="proposal-title" hidden>
+            <h3 id="proposal-title">Revisar registro sugerido</h3><p id="proposal-detail"></p>
+            <div class="actions">
+              <button type="button" id="confirm-care" class="primary">Confirmar cuidado</button>
+              <button type="button" id="cancel-care">Cancelar</button>
+            </div>
+          </section>
+        </article>
+        <aside class="card notice">
+          <h2>Uso do assistente</h2>
+          <p>As respostas deste protótipo são exemplos fixos. A interface publicada pode citar fontes veterinárias nas dúvidas gerais.</p>
+          <p>Se houver suspeita de intoxicação ou sinais graves, procure atendimento veterinário imediatamente.</p>
+        </aside>
+      </div>
+    </section>
+
+    <section id="vet-home" data-view hidden>
+      <div class="page-head"><h1 tabindex="-1">Hoje</h1><p class="muted">Clínica fictícia Patas do Bairro.</p></div>
+      <div class="grid">
+        <article class="card"><h2>Atendimento previsto</h2><p>14h · Retorno da Lua.</p><button type="button" data-target="vet-agenda">Consultar agenda</button></article>
+        <article class="card"><h2>Prontuário em rascunho</h2><p>Resumo do retorno ainda precisa de observações.</p><button type="button" data-target="patients">Abrir pacientes</button></article>
+      </div>
+    </section>
+
+    <section id="patients" data-view hidden>
+      <div class="page-head"><h1 tabindex="-1">Pacientes</h1><p class="muted">Pets com acesso clínico autorizado neste exemplo.</p></div>
+      <article class="card"><h2>Lua</h2><p>Cadela · 5 anos · Rascunho de retorno.</p><button type="button" class="primary" data-target="review">Abrir revisão do rascunho</button></article>
+    </section>
+
+    <section id="vet-agenda" data-view hidden>
+      <div class="page-head"><h1 tabindex="-1">Agenda</h1><p class="muted">Acompanhe os horários da clínica.</p></div>
+      <article class="card"><h2>Hoje</h2><p>14h · Lua · Retorno.</p><button type="button" data-target="patients">Consultar paciente</button></article>
+    </section>
+
+    <section id="review" data-view hidden>
+      <div class="page-head"><h1 tabindex="-1">Revisão IA</h1><p class="muted">A revisão estrutural indica campos incompletos do rascunho.</p></div>
+      <article class="card">
+        <h2>Retorno da Lua</h2>
+        <p>Relato registrado. Observações pendentes.</p>
+        <button type="button" id="run-review" class="primary">Simular revisão</button>
+        <p id="review-result" class="bubble" hidden>Observações em branco. Registre os achados pertinentes antes da avaliação final.</p>
+      </article>
+    </section>
+
+    <section id="verification" data-view hidden>
+      <div class="page-head"><h1 tabindex="-1">Verificações</h1><p class="muted">Examine os cadastros de profissionais solicitantes.</p></div>
+      <article class="card">
+        <h2>Dra. Marina Alves</h2><p>Clínica Patas do Bairro · CRMV fictício 0000/SP.</p>
+        <p>Estado atual <strong id="verification-status" tabindex="-1">Pendente</strong></p>
+        <button type="button" id="approve" class="primary">Simular aprovação</button>
+      </article>
+    </section>
+
+    <section id="metrics" data-view hidden>
+      <div class="page-head"><h1 tabindex="-1">Observabilidade</h1><p class="muted">Métricas ilustrativas do assistente.</p></div>
+      <article class="card">
+        <table class="table">
+          <caption>Últimas interações fictícias</caption>
+          <thead><tr><th scope="col">Função</th><th scope="col">Estado</th><th scope="col">Latência</th></tr></thead>
+          <tbody><tr><td>Dúvidas gerais</td><td>Concluída</td><td>840 ms</td></tr><tr><td>Rotina do pet</td><td>Concluída</td><td>24 ms</td></tr></tbody>
+        </table>
+      </article>
+    </section>
+    <p id="status" class="status" role="status"></p>
+  </main>
+
+  <script>
+    const byId = (id) => document.getElementById(id);
+    const destinations = {
+      tutor: [["tutor-home", "Início"], ["pets", "Meus pets"], ["agenda", "Agenda"], ["assistant", "Assistente IA"]],
+      vet: [["vet-home", "Hoje"], ["patients", "Pacientes"], ["vet-agenda", "Agenda"], ["review", "Revisão IA"]],
+      admin: [["verification", "Verificações"], ["metrics", "Observabilidade"]]
+    };
+    const pets = {
+      lua: { name: "Lua", profile: "Cadela · 5 anos", history: ["Passeio · Hoje"] },
+      nino: { name: "Nino", profile: "Gato · 3 anos", history: ["Troca de água · Hoje"] }
+    };
+    const tasks = [
+      { name: "Passeio", pet: "Lua", date: "Hoje", done: false },
+      { name: "Trocar água", pet: "Nino", date: "Hoje", done: false },
+      { name: "Retorno veterinário", pet: "Lua", date: "Amanhã", done: false }
+    ];
+    const questions = {
+      general: ["Meu cachorro pode comer manga?", "Por que meu gato prefere dormir em caixas?"],
+      routine: ["Dei banho ontem"]
+    };
+    const threads = { general: [], routine: [] };
+    const nav = byId("navigation");
+    const changeRole = byId("change-role");
+    const message = byId("question");
+    const petSelect = byId("chat-pet");
+    let role = null;
+    let scope = "general";
+    let selectedPet = "lua";
+    let proposal = null;
+
+    function make(tag, text, className) {
+      const element = document.createElement(tag);
+      if (text) element.textContent = text;
+      if (className) element.className = className;
+      return element;
+    }
+
+    function button(text, action, className) {
+      const control = make("button", text, className);
+      control.type = "button";
+      control.addEventListener("click", action);
+      return control;
+    }
+
+    function announce(text = "") {
+      byId("status").textContent = text;
+    }
+
+    function show(viewId) {
+      const view = byId(viewId);
+      for (const section of document.querySelectorAll("[data-view]")) section.hidden = section !== view;
+      nav.hidden = !role;
+      changeRole.hidden = !role;
+      announce();
+      nav.replaceChildren();
+      if (role) {
+        for (const [id, label] of destinations[role]) {
+          const control = button(label, () => show(id));
+          if (id === viewId) control.setAttribute("aria-current", "page");
+          nav.append(control);
+        }
+      }
+      if (viewId === "tutor-home") {
+        const pending = tasks.filter((task) => !task.done).length;
+        byId("pending-count").textContent = pending === 1 ? "1 atividade pendente." : pending + " atividades pendentes.";
+      }
+      if (viewId === "pets") renderPet();
+      if (viewId === "agenda") renderTasks();
+      if (viewId === "assistant") renderChat();
+      view.querySelector("h1").focus();
+      window.scrollTo(0, 0);
+    }
+
+    for (const control of document.querySelectorAll("[data-role]")) {
+      control.addEventListener("click", () => {
+        role = control.dataset.role;
+        show(destinations[role][0][0]);
+      });
+    }
+    changeRole.addEventListener("click", () => {
+      role = null;
+      show("entry");
+    });
+    for (const control of document.querySelectorAll("[data-target]")) {
+      control.addEventListener("click", () => show(control.dataset.target));
+    }
+
+    function renderPet() {
+      const pet = pets[selectedPet];
+      byId("pet-name").textContent = pet.name;
+      byId("pet-species").textContent = pet.profile;
+      byId("pet-history").replaceChildren(...pet.history.map((item) => make("li", item)));
+      for (const control of document.querySelectorAll("[data-pet]")) {
+        control.setAttribute("aria-pressed", String(control.dataset.pet === selectedPet));
+      }
+    }
+    for (const control of document.querySelectorAll("[data-pet]")) {
+      control.addEventListener("click", () => {
+        selectedPet = control.dataset.pet;
+        petSelect.value = selectedPet;
+        renderPet();
+        announce("Histórico de " + pets[selectedPet].name + " exibido.");
+      });
+    }
+
+    function renderTasks(focusIndex) {
+      const list = byId("tasks");
+      list.replaceChildren();
+      for (const [index, task] of tasks.entries()) {
+        const item = make("li", "", "row item");
+        const text = make("div");
+        text.append(make("h3", task.name + " de " + task.pet), make("p", task.date, "when"));
+        item.append(text);
+        if (task.done) {
+          const result = make("span", "Concluído", "tag");
+          result.tabIndex = -1;
+          item.append(result);
+          list.append(item);
+          if (focusIndex === index) result.focus();
+          continue;
+        }
+        const control = button("Concluir", () => {
+          task.done = true;
+          renderTasks(index);
+          announce(task.name + " de " + task.pet + " concluído na agenda simulada.");
+        });
+        control.setAttribute("aria-label", "Concluir " + task.name + " de " + task.pet);
+        item.append(control);
+        list.append(item);
+      }
+    }
+
+    function renderChat() {
+      const routine = scope === "routine";
+      byId("routine-pet").hidden = !routine;
+      byId("chat-hint").textContent = routine
+        ? "Escolha o pet e use o exemplo “Dei banho ontem” para testar o registro."
+        : "Pergunte sobre cuidados gerais sem selecionar um pet.";
+      byId("chat-topics").replaceChildren(...questions[scope].map((question) => button(question, () => {
+        message.value = question;
+        message.focus();
+      })));
+      for (const control of document.querySelectorAll("[data-scope]")) {
+        control.setAttribute("aria-pressed", String(control.dataset.scope === scope));
+      }
+      byId("thread").replaceChildren(...threads[scope].map(([name, text, kind]) => {
+        const item = make("p", "", "bubble " + kind);
+        item.append(make("strong", name + " "), document.createTextNode(text));
+        return item;
+      }));
+      byId("proposal").hidden = !routine || !proposal;
+      if (routine && proposal) {
+        byId("proposal-detail").textContent = pets[proposal.pet].name + " · Banho · Ontem";
+      }
+    }
+
+    for (const control of document.querySelectorAll("[data-scope]")) {
+      control.addEventListener("click", () => {
+        scope = control.dataset.scope;
+        message.value = "";
+        announce();
+        renderChat();
+      });
+    }
+    byId("chat-form").addEventListener("submit", (event) => {
+      event.preventDefault();
+      const input = message.value.trim();
+      if (!input) {
+        announce("Escreva uma mensagem para simular o envio.");
+        message.focus();
+        return;
+      }
+      threads[scope].push(["Você", input, "ask"]);
+      if (scope === "general") {
+        threads.general.push(["Resposta simulada", "Na aplicação, a resposta apresenta informações sobre a espécie e links das fontes consultadas.", ""]);
+        renderChat();
+        announce("Resposta simulada disponível.");
+      } else if (input.toLocaleLowerCase("pt-BR").includes("banho ontem")) {
+        proposal = { pet: petSelect.value };
+        renderChat();
+        byId("confirm-care").focus();
+        announce("Revise a proposta antes de registrar.");
+      } else {
+        proposal = null;
+        threads.routine.push(["Resposta simulada", "Experimente escrever “Dei banho ontem” para abrir uma proposta.", ""]);
+        renderChat();
+        announce("Resposta simulada disponível.");
+      }
+      message.value = "";
+    });
+    byId("confirm-care").addEventListener("click", () => {
+      if (!proposal) return;
+      selectedPet = proposal.pet;
+      pets[selectedPet].history.unshift("Banho · Ontem");
+      threads.routine.push(["Registro confirmado", "Banho de " + pets[selectedPet].name + " adicionado ao histórico fictício.", ""]);
+      proposal = null;
+      renderChat();
+      message.focus();
+      announce("Cuidado registrado no protótipo.");
+    });
+    byId("cancel-care").addEventListener("click", () => {
+      proposal = null;
+      renderChat();
+      message.focus();
+      announce("Proposta cancelada.");
+    });
+    byId("run-review").addEventListener("click", () => {
+      const result = byId("review-result");
+      result.hidden = false;
+      announce("Revisão simulada concluída. " + result.textContent);
+    });
+    byId("approve").addEventListener("click", (event) => {
+      const result = byId("verification-status");
+      result.textContent = "Verificada";
+      event.currentTarget.disabled = true;
+      result.focus();
+      announce("Cadastro aprovado no protótipo.");
+    });
+  </script>
+</body>
+</html>

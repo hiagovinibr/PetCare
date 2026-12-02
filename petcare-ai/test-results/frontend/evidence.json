@@ -1,0 +1,63 @@
+{
+  "contract": "O assistente atende tutores de cães e gatos, incluindo contas sem pets. Campo de mensagem primeiro, temas como ponto de partida, navegação estável e histórico de rotina separado de dúvidas gerais. Conferência no Edge com interface em português no desktop e em celular.",
+  "targetViewports": [
+    "1440x900",
+    "390x844"
+  ],
+  "renderedEvidence": [
+    {
+      "viewport": "1440x900",
+      "artifact": "08-assistente-desktop.png",
+      "observation": "Escopos, campo principal, perguntas e cartão de urgência unem as ações acima do fim da primeira tela."
+    },
+    {
+      "viewport": "390x844",
+      "artifact": "09-assistente-mobile.png",
+      "observation": "Campo de mensagem acima da navegação fixa. Cartões fluem em duas colunas sem rolagem horizontal."
+    },
+    {
+      "viewport": "1440x900",
+      "artifact": "10-assistente-respostas.png",
+      "observation": "Resposta com fonte simulada, falha HTTP 503 real do backend local, retorno de urgência real com fonte e campo pronto para nova pergunta."
+    },
+    {
+      "viewport": "390x844",
+      "artifact": "12-assistente-carregando.png",
+      "observation": "A requisição foi retida no teste para verificar mensagem de carregamento e movimento reduzido."
+    }
+  ],
+  "accessibility": {
+    "status": "pass",
+    "evidence": "Edge verificou tecla Tab e link de pular para o conteúdo, acionamento de sugestão com Enter, rótulo do campo, foco com contorno de 3 px, ação com alvo de 44 px e redução de movimento. O texto dos formulários mede contraste de 6,51:1 ou superior em superfícies nas duas paletas."
+  },
+  "responsive": {
+    "status": "pass",
+    "evidence": "Playwright verificou largura do documento e campo de mensagem acima da navegação fixa a 390x844. Um texto de resposta sem espaços de 2.400 caracteres quebra dentro da conversa."
+  },
+  "contentStates": {
+    "loading": {
+      "status": "pass",
+      "evidence": "A requisição pendente mostrou Preparando resposta e o botão de envio ficou desativado durante a espera."
+    },
+    "empty": {
+      "status": "pass",
+      "evidence": "Primeira conversa oferece quatro sugestões e um campo de texto; a área de rotina sem pet manda cadastrar um perfil."
+    },
+    "error": {
+      "status": "pass",
+      "evidence": "O endpoint de IA local retornou 503; a mensagem apareceu e o campo manteve a pergunta para nova tentativa."
+    },
+    "partial": {
+      "status": "pass",
+      "evidence": "Com a IA geral indisponível, a navegação e o fluxo real de rotina seguiram operantes."
+    },
+    "success": {
+      "status": "pass",
+      "evidence": "Uma resposta simulada exibiu citação clicável, a conversa enviou histórico recente e a proposta da rotina foi confirmada no banco de teste."
+    },
+    "permission": {
+      "status": "pass",
+      "evidence": "Antes de uma sessão, a entrada apresenta perfis de conta; cadastro regular, reenvio, confirmação e recuperação foram exercitados no Edge com dados sintéticos."
+    }
+  }
+}
