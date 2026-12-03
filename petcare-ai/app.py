@@ -82,21 +82,28 @@ async def protections(request, call_next):
     path=request.url.path
     if request.method not in ("GET","HEAD","OPTIONS"):
         origin=request.headers.get("origin")
+        if request.headers.get("sec-fetch-site") == "cross-site":
+            return JSONResponse({"detail": "Origem não autorizada."}, 403)
         if origin:
             # Browser cross-site mutations are rejected; explicit reverse-proxy origin supported.
             fallback = f"https://{request.url.netloc}" if secure_cookies() else str(request.base_url)
             allowed=os.getenv("PETCARE_ORIGIN") or fallback
             if origin.rstrip("/")!=allowed.rstrip("/"):return JSONResponse({"detail":"Origem não autorizada."},403)
-        if path.startswith("/api/") and "application/json" not in request.headers.get("content-type",""):
+        media_type = request.headers.get("content-type", "").partition(";")[0].strip().lower()
+        if path.startswith("/api/") and media_type != "application/json":
             return JSONResponse({"detail":"Envie JSON."},415)
-        try:
-            if request.headers.get("content-length") is None:return JSONResponse({"detail":"Tamanho do conteúdo obrigatório."},411)
-            length=int(request.headers.get("content-length","0"))
-            if length>6_100_000:return JSONResponse({"detail":"Arquivo muito grande."},413)
-        except ValueError:return JSONResponse({"detail":"Tamanho inválido."},400)
-        # Read and cap body even if Transfer-Encoding is chunked.
-        body=await request.body()
-        if len(body)>6_100_000:return JSONResponse({"detail":"Arquivo muito grande."},413)
+        length = request.headers.get("content-length")
+        if length is None:
+            return JSONResponse({"detail": "Tamanho do conteúdo obrigatório."}, 411)
+        if not length.isascii() or not length.isdecimal():
+            return JSONResponse({"detail": "Tamanho inválido."}, 400)
+        api_family = path.split("/", 3)[2] if path.startswith("/api/") else ""
+        max_length = {"auth": 32 * 1024, "admin": 32 * 1024, "ai": 512 * 1024}.get(api_family, 6_100_000)
+        digits = length.lstrip("0") or "0"
+        if len(digits) > 7 or int(digits) > max_length:
+            return JSONResponse({"detail": "Solicitação muito grande."}, 413)
+        if len(await request.body()) > max_length:
+            return JSONResponse({"detail": "Solicitação muito grande."}, 413)
     response=await call_next(request)
     response.headers["X-Content-Type-Options"]="nosniff"
     response.headers["X-Frame-Options"]="DENY"
@@ -123,6 +130,8 @@ class ProfessionalProfile(Strict):
     cnpj: str = Field(default="", max_length=25)
 class Otp(Strict):
     code:str=Field(min_length=6,max_length=6)
+class MfaSetup(Strict):
+    password: str = Field(min_length=1, max_length=128)
 class DemoLogin(Strict):
     role:str
 class Pet(Strict):
@@ -198,12 +207,17 @@ def actor(req,con,role=None,ready=True):
     if not raw:err(401,"Entre na sua conta.")
     u=row(con,"SELECT u.*, s.csrf,s.mfa_ok,s.expires_at,c.name AS clinic_name,c.status AS clinic_status FROM sessions s JOIN users u ON u.id=s.user_id LEFT JOIN clinics c ON c.id=u.clinic_id WHERE s.token_hash=?",(token_hash(raw),))
     if not u or u["expires_at"]<=now() or u["status"] in ("suspended","rejected") or (u["demo"] and not DEMO()):err(401,"Sessão expirada ou não autorizada.")
-    if req.method not in ("GET","HEAD","OPTIONS") and not hmac.compare_digest(req.headers.get("x-csrf-token",""),u["csrf"]):err(403,"Sessão sem autorização para alterar dados.")
+    if req.method not in ("GET", "HEAD", "OPTIONS"):
+        csrf = req.headers.get("x-csrf-token", "")
+        if not csrf.isascii() or not hmac.compare_digest(csrf, u["csrf"]):
+            err(403, "Sessão sem autorização para alterar dados.")
     if role and u["role"]!=role:err(403,"Você não tem permissão para este recurso.")
     if ready:
         if u["status"]!="active":err(403,"Conta em verificação.")
         if u["role"]=="vet" and u["clinic_status"]!="verified":err(403,"Clínica em verificação.")
-        if u["role"] in ("vet","admin") and not u["demo"] and (not u["mfa_enabled"] or not u["mfa_ok"]):err(403,"Configure ou confirme a autenticação de dois fatores.")
+        needs_mfa = u["role"] in ("vet", "admin") or u["mfa_enabled"]
+        if needs_mfa and not u["demo"] and not (u["mfa_enabled"] and u["mfa_ok"]):
+            err(403, "Configure ou confirme a autenticação de dois fatores.")
     return u
 def create_session(con,u,response,mfa_ok=False):
     raw=secrets.token_urlsafe(40);csrf=secrets.token_urlsafe(32)
@@ -339,14 +353,27 @@ def logout(req:Request,res:Response,body:Empty):
     with db(True) as con:
         actor(req,con,ready=False);con.execute("DELETE FROM sessions WHERE token_hash=?",(token_hash(req.cookies[COOKIE]),))
     res.delete_cookie(COOKIE,path="/");return {"ok":True}
+def mfa_setup_user(req, con):
+    user = actor(req, con, ready=False)
+    if user["demo"] or user["status"] != "active" or user["mfa_enabled"]:
+        err(403, "Não é possível configurar neste estado.")
+    return user
+
+
 @app.post("/api/auth/mfa/setup")
-def mfa_setup(req:Request,body:Empty):
+def mfa_setup(req: Request, body: MfaSetup):
+    with db() as con:
+        user = mfa_setup_user(req, con)
+    throttle("mfa-setup:" + user["id"], 5, 300)
+    if not verify_password(body.password, user["password"]):
+        err(401, "Senha incorreta.")
     with db(True) as con:
-        u=actor(req,con,ready=False)
-        if u["demo"] or u["status"]!="active" or u["mfa_enabled"]:err(403,"Não é possível configurar neste estado.")
-        secret=base64.b32encode(secrets.token_bytes(20)).decode().rstrip("=")
-        con.execute("UPDATE users SET mfa_secret=?,mfa_last=-1 WHERE id=?",(secret,u["id"]))
-        return {"secret":secret}
+        current = mfa_setup_user(req, con)
+        if current["id"] != user["id"] or current["password"] != user["password"]:
+            err(409, "Atualize a sessão e tente novamente.")
+        secret = base64.b32encode(secrets.token_bytes(20)).decode().rstrip("=")
+        con.execute("UPDATE users SET mfa_secret=?,mfa_last=-1 WHERE id=?", (secret, current["id"]))
+        return {"secret": secret}
 @app.post("/api/auth/mfa/enable")
 def mfa_enable(req:Request,body:Otp):
     throttle("mfa:"+ip(req),10,120)
@@ -532,7 +559,19 @@ def patient_detail(req:Request,pid:str):
     with db() as con:
         u=actor(req,con,"vet");p=vet_pet(con,u,pid,False);cid=u["clinic_id"]
         encs=rows(con,"SELECT e.*,u.name author_name FROM encounters e JOIN users u ON u.id=e.author_id WHERE e.pet_id=? AND e.clinic_id=? ORDER BY e.occurred_on DESC,e.created_at DESC",(pid,cid))
-        for e in encs:e["amendments"]=rows(con,"SELECT a.body,a.created_at,u.name author_name FROM amendments a JOIN users u ON u.id=a.author_id WHERE a.encounter_id=? ORDER BY a.created_at",(e["id"],))
+        amendments = defaultdict(list)
+        if encs:
+            for amendment in rows(con, """
+                SELECT a.encounter_id, a.body, a.created_at, u.name AS author_name
+                FROM amendments a
+                JOIN encounters e ON e.id = a.encounter_id
+                JOIN users u ON u.id = a.author_id
+                WHERE e.pet_id = ? AND e.clinic_id = ?
+                ORDER BY a.created_at
+            """, (pid, cid)):
+                amendments[amendment.pop("encounter_id")].append(amendment)
+        for encounter in encs:
+            encounter["amendments"] = amendments.get(encounter["id"], [])
         return {"pet":p,"encounters":encs,"prevention":rows(con,"SELECT * FROM prevention WHERE pet_id=? AND clinic_id=? ORDER BY applied_on DESC",(pid,cid)),
             "treatments":rows(con,"SELECT * FROM treatments WHERE pet_id=? AND clinic_id=? ORDER BY start_on DESC",(pid,cid)),
             "documents":rows(con,"SELECT id,title,kind,body,filename,sha256,published,created_at FROM documents WHERE pet_id=? AND clinic_id=? ORDER BY created_at DESC",(pid,cid)),

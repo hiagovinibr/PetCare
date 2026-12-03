@@ -36,20 +36,36 @@ class System(unittest.TestCase):
         self.assertEqual(r.status_code,403)
         r=self.c.post("/api/tutor/pets",json={"name":"X","species":"Gato"},headers={"X-CSRF-Token":self.csrf,"Origin":"https://evil.example"})
         self.assertEqual(r.status_code,403)
+        for headers, status in [
+            ({"Sec-Fetch-Site": "cross-site"}, 403),
+            ({"Content-Type": "text/application/json"}, 415),
+            ({"Content-Length": "-1"}, 400),
+        ]:
+            r = self.c.post("/api/tutor/pets", json={"name": "X", "species": "Gato"}, headers={"X-CSRF-Token": self.csrf, **headers})
+            self.assertEqual(r.status_code, status, r.text)
+        r = self.c.post("/api/tutor/pets", json={"name": "X", "species": "Gato"}, headers=[(b"X-CSRF-Token", bytes([233]))])
+        self.assertEqual(r.status_code, 403, r.text)
+        for path, size in [("/api/auth/login", 32), ("/api/admin/requests/x", 32), ("/api/ai/tutor", 512)]:
+            r = self.c.post(path, json={}, headers={"Content-Length": str(size * 1024 + 1)})
+            self.assertEqual(r.status_code, 413, r.text)
+        r = self.c.post("/api/auth/login", json={"email": "x" * (32 * 1024)}, headers={"Content-Length": "1"})
+        self.assertEqual(r.status_code, 413, r.text)
         self.call("/tutor/pets",{"name":"X","species":"Gato","owner_id":"x"},expected=422)
         self.assertIn("frame-ancestors 'none'",self.c.get("/").headers["content-security-policy"])
         self.assertIn("HttpOnly",self.c.post("/api/auth/demo",json={"role":"tutor"}).headers["set-cookie"])
     def test_02_persistence_dates_and_tasks(self):
-        self.demo("tutor");p=self.call("/tutor/pets",{"name":"Nova","species":"Gato"},expected=201)["id"]
+        self.demo("tutor");p=self.call("/tutor/pets",{"name":"Nova","species":"Gato","sex":"Fêmea"},expected=201)["id"]
+        self.assertEqual(next(pet for pet in self.get("/tutor/pets") if pet["id"] == p)["sex"], "Fêmea")
         self.call("/tutor/pets/"+p+"/events",{"type":"Banho","occurred_on":date_at(1)},expected=422)
         e=self.call("/tutor/pets/"+p+"/events",{"type":"Banho","occurred_on":date_at(-1)})["id"]
         t=self.call("/tutor/pets/"+p+"/tasks",{"title":"Água fresca","type":"Água","due_on":date_at(0)})["id"]
         first=self.call("/tutor/tasks/"+t+"/complete")["id"];second=self.call("/tutor/tasks/"+t+"/complete")["id"];self.assertEqual(first,second)
-        self.call("/tutor/pets/"+p,{"name":"Nova editada","species":"Gato"},method="PUT")
+        self.call("/tutor/pets/"+p,{"name":"Nova editada","species":"Gato","sex":"Fêmea"},method="PUT")
         a=self.call("/tutor/pets/"+p+"/appointments",{"pet_id":p,"title":"Retorno","scheduled_at":date_at(2)+"T10:00"})["id"]
         self.call("/tutor/appointments/"+a+"/status",{"status":"done"})
         self.demo("vet");self.demo("tutor")
         d=self.get("/tutor/pets/"+p);self.assertEqual(d["pet"]["name"],"Nova editada");self.assertEqual(len(d["events"]),2);self.assertEqual(d["appointments"][0]["status"],"done")
+        self.assertEqual(d["pet"]["sex"], "Fêmea")
         self.call("/tutor/events/"+e,method="DELETE")
         self.assertEqual(len(self.get("/tutor/pets/"+p)["events"]),1)
     def test_03_cross_tutor_and_clinic(self):
@@ -92,6 +108,9 @@ class System(unittest.TestCase):
         self.call("/pro/encounters/"+eid+"/finalize",{"version":2,"summary":"Resumo fictício para o responsável"})
         self.call("/pro/encounters/"+eid,payload,method="PUT",expected=409)
         self.call("/pro/encounters/"+eid+"/amend",{"body":"Adendo de teste"})
+        encounters = self.get("/pro/patients/" + p)["encounters"]
+        self.assertEqual([a["body"] for a in next(e for e in encounters if e["id"] == eid)["amendments"]], ["Adendo de teste"])
+        self.assertTrue(all(not e["amendments"] for e in encounters if e["id"] != eid))
         self.demo("tutor");x=self.get("/tutor/pets/"+p)
         self.assertTrue(any(z["published_summary"]=="Resumo fictício para o responsável" for z in x["summaries"]))
         self.assertNotIn("professional_notes",json.dumps(x))
@@ -158,7 +177,7 @@ class System(unittest.TestCase):
         self.assertEqual(r.status_code, 200, r.text)
         self.csrf = r.json()["csrf"]
         self.get("/admin/requests", 403)
-        secret = self.call("/auth/mfa/setup")["secret"]
+        secret = self.call("/auth/mfa/setup", {"password": admin["password"]})["secret"]
         self.call("/auth/mfa/enable", {"code": otp(secret)})
         request = next(item for item in self.get("/admin/requests") if item["id"] == vid)
         self.assertEqual(request["crm"], profile["crm"])
@@ -169,7 +188,7 @@ class System(unittest.TestCase):
         self.assertEqual(r.json()["user"]["status"], "active")
         self.csrf = r.json()["csrf"]
         self.get("/pro/patients", 403)
-        secret = self.call("/auth/mfa/setup")["secret"]
+        secret = self.call("/auth/mfa/setup", {"password": credentials["password"]})["secret"]
         used_code = otp(secret)
         self.call("/auth/mfa/enable", {"code": used_code})
         self.get("/pro/patients")
@@ -306,5 +325,22 @@ class System(unittest.TestCase):
                     path = "/api/tutor/pets" if role == "tutor" else "/api/pro/patients"
                     self.assertEqual(client.get(path).status_code, 200 if role == "tutor" else 403)
                     client.cookies.clear()
+
+    def test_16_tutor_mfa_checks_password_and_revokes_other_sessions(self):
+        os.environ["PETCARE_DEMO"] = "0"
+        credentials = {"email": "seguro@example.invalid", "password": "Senha-segura-123"}
+        signup = self.c.post("/api/auth/register", json={"name": "Tutor", "role": "tutor", **credentials})
+        self.assertEqual(signup.status_code, 201, signup.text)
+        self.csrf = signup.json()["csrf"]
+
+        with TestClient(app) as other:
+            self.assertEqual(other.post("/api/auth/login", json=credentials).status_code, 200)
+            self.call("/auth/mfa/setup", {}, expected=422)
+            self.call("/auth/mfa/setup", {"password": "senha errada"}, expected=401)
+            setup = self.call("/auth/mfa/setup", {"password": credentials["password"]})
+            self.call("/auth/mfa/enable", {"code": otp(setup["secret"])})
+            self.assertTrue(self.get("/me")["mfa_ok"])
+            self.assertEqual(other.get("/api/me").status_code, 401)
+            self.assertTrue(other.post("/api/auth/login", json=credentials).json()["mfa_required"])
 
 if __name__=="__main__": unittest.main(verbosity=2)

@@ -1,5 +1,17 @@
 # Relatório de verificação — 02/12/2026
 
+## Medição do prontuário
+
+O `cProfile` foi executado antes e depois da mudança no mesmo cenário local em SQLite, com 252 atendimentos e 750 adendos fictícios. A versão anterior consultava os adendos de cada atendimento separadamente. A versão atual busca os adendos em lote para o pet e a clínica e agrupa o resultado por atendimento.
+
+| Medida | Antes | Depois |
+| --- | ---: | ---: |
+| Operações SQL por leitura do prontuário | 265 | 14 |
+| Mediana de 30 leituras | 44,8 ms | 23,6 ms |
+| p95 de 30 leituras | 58,4 ms | 31,3 ms |
+
+Execute `python tests/profile_patient.py` a partir da pasta `petcare-ai` para repetir o cenário. Um caminho opcional após o comando salva o arquivo do profiler. Os tempos incluem a consulta e o agrupamento no backend local.
+
 ## Resultados históricos da versão 2.1
 
 - A suíte Python passou em 13 de 13 casos com SQLite e com PostgreSQL 17 local. Cobre contas, isolamento de acesso, recuperação de senha, reenvio de confirmação, agenda, documentos e contrato da Responses API. A resposta do provedor foi simulada para testar citações, indisponibilidade e ausência de dados de perfil no payload.
