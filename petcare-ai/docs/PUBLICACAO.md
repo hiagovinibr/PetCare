@@ -1,6 +1,6 @@
 # Publicar o PetCare AI
 
-O projeto usa GitHub para o código, Vercel para a interface e a API FastAPI e Neon para o banco PostgreSQL. Cadastro e recuperação de senha usam e-mail transacional. O assistente usa uma chave da Groq no servidor. O GitHub Pages hospeda arquivos estáticos. Para usar Pages na interface, seria preciso hospedar a API em outro serviço e adaptar a configuração de login e origem do navegador. [Vercel e FastAPI](https://vercel.com/docs/frameworks/backend/fastapi) · [GitHub Pages](https://docs.github.com/en/pages/getting-started-with-github-pages/what-is-github-pages)
+O projeto usa GitHub para o código, Vercel para a interface e a API FastAPI e Neon para o banco PostgreSQL. O cadastro abre a sessão após o envio de nome, e-mail e senha. O assistente usa uma chave da Groq no servidor. O GitHub Pages hospeda arquivos estáticos. Para usar Pages na interface, seria preciso hospedar a API em outro serviço e adaptar a configuração de login e origem do navegador. [Vercel e FastAPI](https://vercel.com/docs/frameworks/backend/fastapi) · [GitHub Pages](https://docs.github.com/en/pages/getting-started-with-github-pages/what-is-github-pages)
 
 ## 1. Envie o código ao GitHub
 
@@ -25,10 +25,9 @@ Confira no segundo `git status` se ficaram de fora credenciais, `.env` e bancos 
 2. Em **Connect**, selecione o banco e a role do projeto. Ative **Connection pooling** e copie a URL inteira com TLS. O host da conexão com pool inclui `-pooler`.
 3. Use essa URL em `DATABASE_URL` na Vercel. Para os comandos administrativos abaixo, use uma URL direta do mesmo banco, obtida com o pool desativado. O backend também aplica as migrações na inicialização. [Neon com Vercel](https://neon.com/docs/guides/vercel-manual) · [Connection pooling](https://neon.com/docs/connect/connection-pooling)
 
-## 3. Configure e-mail e IA
+## 3. Configure a Groq
 
-- **E-mail pelo Resend.** Adicione um domínio que você controla e publique os registros DNS solicitados. Depois da verificação, crie uma chave de envio e escolha um remetente desse domínio, como `PetCare <conta@seu-dominio.com.br>`. O remetente `onboarding@resend.dev` serve para testes restritos. Se já tiver SMTP transacional, pode usá-lo com STARTTLS na porta 587. [Domínios no Resend](https://resend.com/docs/dashboard/domains/introduction) · [Envio de e-mail na Vercel](https://vercel.com/kb/guide/sending-emails-from-an-application-on-vercel)
-- **IA pela Groq.** Crie uma chave no GroqCloud. O padrão é `openai/gpt-oss-20b`, disponível no plano gratuito dentro da cota da conta. Se trocar de modelo, escolha um com suporte à ferramenta `browser_search` e nível de raciocínio `low`. [Chaves da Groq](https://console.groq.com/keys) · [Limites de uso](https://console.groq.com/docs/rate-limits)
+Para habilitar **Dúvidas gerais** no assistente, crie uma chave no GroqCloud. O padrão é `openai/gpt-oss-20b`, disponível no plano gratuito dentro da cota da conta. Se trocar de modelo, escolha um com suporte à ferramenta `browser_search` e nível de raciocínio `low`. [Chaves da Groq](https://console.groq.com/keys) · [Limites de uso](https://console.groq.com/docs/rate-limits)
 
 ## 4. Importe o projeto na Vercel
 
@@ -40,11 +39,7 @@ Confira no segundo `git status` se ficaram de fora credenciais, `.env` e bancos 
 | --- | --- |
 | `PETCARE_ENV` | `production` |
 | `DATABASE_URL` | URL PostgreSQL com pool e TLS copiada do Neon |
-| `RESEND_API_KEY` | Chave de envio, se usar Resend |
-| `RESEND_FROM` | Remetente autorizado no Resend. `SMTP_FROM` também é aceito para configurações existentes. |
-| `SMTP_FROM` | Remetente autorizado, se usar SMTP |
-| `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASSWORD` | Use com SMTP. A porta padrão é `587` |
-| `GROQ_API_KEY` | Chave do projeto no GroqCloud |
+| `GROQ_API_KEY` | Chave do projeto no GroqCloud para habilitar Dúvidas gerais |
 | `GROQ_MODEL` | Opcional, com padrão `openai/gpt-oss-20b` |
 | `AI_DAILY_LIMIT` | Opcional, com padrão de 300 consultas por janela de 24 horas para o projeto e até 30 por tutor |
 | `PETCARE_ORIGIN` | Opcional. Origem canônica completa, por exemplo `https://petcare.exemplo.com.br`, sem caminho. Se definir, use esse endereço para acessar o site. |
@@ -79,11 +74,11 @@ Entre na conta e configure a autenticação em duas etapas em um aplicativo aute
 
 ## 6. Confira a publicação
 
-1. Crie uma conta tutor com seu e-mail, confirme o código recebido e entre. Teste o reenvio da confirmação e a opção **Esqueci minha senha**.
+1. Escolha **Tutor** e crie uma conta de teste com nome, e-mail e senha. Confira se a página inicial abre automaticamente. Saia e entre novamente com o mesmo e-mail e senha.
 2. Cadastre um pet, registre um cuidado e crie um item na agenda. Saia da conta, entre de novo e confira se os dados aparecem. Depois de um redeploy, confira de novo.
 3. Em **Assistente IA → Dúvidas gerais**, pergunte *“Posso oferecer morango ao meu cachorro?”* e depois *“E se for congelado?”*. Confira se as fontes aparecem e abrem. Use **Rotina do pet** para testar *“Dei banho ontem”* e confirme o registro.
-4. Com contas de teste, exercite o cadastro profissional, a aprovação pelo gestor, a autorização do tutor, o envio de um PDF (até 3 MB na Vercel) e a exportação de prontuário. Antes de receber registros clínicos reais, revise os pontos de [segurança do projeto](SECURITY.md).
+4. Escolha **Veterinário** e crie uma conta de teste com nome, e-mail e senha. Na sessão que se abre, informe CRMV, UF e estabelecimento. Com a conta de gestor, aprove a solicitação. Habilite a autenticação em duas etapas na conta profissional e exercite a autorização pelo tutor, o envio de um PDF (até 3 MB na Vercel) e a exportação de prontuário. Antes de receber registros clínicos reais, revise os pontos de [segurança do projeto](SECURITY.md).
 
-Se o botão **Criar conta** não aparecer, abra `/api/config` no mesmo domínio e confira `registration_available`. Se estiver `false`, revise as variáveis do provedor de e-mail no ambiente publicado. Se a conta foi criada e o envio falhou, confira **Runtime Logs** na Vercel e os registros do provedor. Um `HTTP 403` do Resend pode indicar que o remetente precisa de um domínio verificado. Após corrigir a configuração, use **Confirmar meu e-mail → Reenviar código** para concluir a conta existente. [Diagnóstico de envio do Resend](https://resend.com/changelog/improved-logs-visibility)
+Se a página ainda pedir um código de confirmação, confira em **Deployments** se o domínio aponta para a versão atual do código. Contas existentes usam o mesmo e-mail e a mesma senha.
 
 Se a API retornar erro ao iniciar, confira `DATABASE_URL` e os **Runtime Logs** na Vercel. Se só as perguntas gerais estiverem indisponíveis, confira `GROQ_API_KEY`, o acesso ao modelo e os limites da conta na Groq.

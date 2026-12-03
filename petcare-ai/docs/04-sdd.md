@@ -10,29 +10,28 @@ O cookie `petcare_session` é HttpOnly, usa SameSite Strict, dura até um dia e 
 
 | Fluxo | Rotas principais | Estado e resultado |
 | --- | --- | --- |
-| Cadastro | `POST /api/auth/register`, `POST /api/auth/verify` | Cria conta pendente e código de verificação. O código expira em 30 minutos e o uso registra o e-mail verificado. Tutores verificados ficam ativos. |
-| Reenvio | `POST /api/auth/verification/resend` | Emite código para conta elegível e responde com mensagem genérica. |
+| Cadastro | `POST /api/auth/register` | Recebe nome, e-mail, senha e o perfil escolhido. Cria a conta e a sessão, retorna `201` e entrega os dados da sessão ao cliente. Tutores começam ativos e veterinários começam pendentes. |
+| Dados profissionais | `POST /api/auth/professional-profile` | A sessão do veterinário pendente envia CRMV, UF, estabelecimento e CNPJ opcional para abrir a solicitação de análise. |
 | Sessão e MFA | `POST /api/auth/login`, `GET /api/me`, `POST /api/auth/logout`, `POST /api/auth/mfa/setup`, `POST /api/auth/mfa/enable` | O login devolve a sessão e o CSRF ou pede o código TOTP. A ativação de MFA revoga as outras sessões da conta. |
-| Recuperação | `POST /api/auth/password/forgot`, `POST /api/auth/password/reset` | A solicitação devolve mensagem genérica. O código tem 20 minutos de validade e uso único. A troca de senha revoga todas as sessões. |
 | Verificação profissional | `GET /api/admin/requests`, `POST /api/admin/requests/{user_id}` | O gestor revisa o profissional e vincula a conta aprovada a uma clínica verificada. |
 
 ## Modelo de dados e armazenamento
 
 | Grupo | Tabelas | Relações e invariantes |
 | --- | --- | --- |
-| Identidade | `users`, `clinics`, `sessions`, `verifications`, `password_reset` | Uma conta veterinária pertence a uma clínica. Cada sessão e código referenciam o usuário. |
+| Identidade | `users`, `clinics`, `sessions` | O envio dos dados profissionais associa a conta veterinária à clínica solicitada. Cada sessão referencia o usuário. |
 | Tutor | `pets`, `grants`, `care_events`, `tasks`, `appointments` | Cada pet tem um tutor. Eventos e tarefas apontam para o pet. Um vínculo associa pet e clínica e registra escopo, finalidade, expiração e revogação. |
 | Atendimento | `encounters`, `amendments`, `prevention`, `treatments`, `documents`, `copy_requests` | Os registros clínicos referenciam pet, clínica e autor conforme o tipo. Adendos referenciam o atendimento. A cópia referencia o tutor solicitante. |
 | Operação | `suggestions`, `audit`, `ai_metrics`, `request_limits`, `schema_migrations` | A confirmação de uma sugestão referencia o evento criado. Auditoria, métricas, limites de requisição e versões de esquema dão suporte à operação. |
 
 A camada [db.py](../db.py) adapta os parâmetros SQL para o driver em uso. O SQLite utiliza chaves estrangeiras, WAL e transações de escrita com `BEGIN IMMEDIATE`. Em PostgreSQL, transações de escrita são serializadas por um bloqueio consultivo associado à transação. Um bloqueio de esquema coordena a primeira aplicação de cada migração em PostgreSQL. Uma exceção antes da conclusão da transação reverte as alterações.
 
-A CLI em [manage.py](../manage.py) oferece `init-db`, `create-admin`, `list-professionals` e `import-sqlite --source <arquivo>`. A importação lê a origem sem alterá-la, valida o destino regular vazio e copia os registros em uma transação. Sessões, códigos de recuperação de senha e contadores de requisições começam do zero no destino.
+A CLI em [manage.py](../manage.py) oferece `init-db`, `create-admin`, `list-professionals` e `import-sqlite --source <arquivo>`. A importação lê a origem sem alterá-la, valida o destino regular vazio e copia os registros em uma transação. Sessões e contadores de requisições começam do zero no destino.
 
 ## Acesso aos registros e transições
 
 - **Pet e rotina.** Rotas `/api/tutor/pets` e seus sub-recursos verificam a propriedade do pet antes de ler ou gravar. A conclusão de uma tarefa cria o evento correspondente na mesma operação e pedidos repetidos podem recuperar o identificador já gravado. A agenda recebe compromissos e atualizações de estado.
-- **Clínica.** O cadastro deixa o veterinário pendente. O painel do gestor processa aprovação ou suspensão. As operações de atendimento resolvem o usuário, o pet e a clínica no backend. Um vínculo ativo exige prazo válido e ausência de revogação. O escopo `profile` compartilha o perfil e o escopo `routine` também autoriza dados de rotina. O servidor permite consultar registros próprios da clínica em situações específicas após o fim do vínculo.
+- **Clínica.** A sessão inicial do veterinário dá acesso ao envio dos dados para análise. O painel do gestor processa aprovação ou suspensão. As operações de atendimento resolvem o usuário, o pet e a clínica no backend. Um vínculo ativo exige prazo válido e ausência de revogação. O escopo `profile` compartilha o perfil e o escopo `routine` também autoriza dados de rotina. O servidor permite consultar registros próprios da clínica em situações específicas após o fim do vínculo.
 - **Atendimento.** `POST /api/pro/encounters` cria um rascunho. A edição e a finalização exigem a versão atual. Uma divergência de versão produz conflito, e o atendimento finalizado recebe alterações por `/api/pro/encounters/{eid}/amend`. O tutor vê o resumo publicado e os campos que a API expõe ao perfil.
 - **Documentos.** `POST /api/pro/patients/{pid}/documents` aceita conteúdo textual, PDF ou ambos. Para o PDF, o backend verifica extensão, assinatura inicial e tamanho, calcula SHA-256 e guarda o anexo no banco. O limite de envio é 3 MiB no ambiente publicado e 4 MiB local. A quantidade é anunciada em `max_pdf_mb` pela configuração da API. O estado de publicação controla a visibilidade para o tutor.
 - **Cópia do prontuário.** O tutor solicita por `POST /api/tutor/pets/{pid}/copies` e o veterinário da clínica revisa por `POST /api/pro/copies/{rid}`. O arquivo entregue reúne um JSON e os PDFs, considera o instante de entrega como corte dos registros e é transmitido em ZIP. O download do tutor fica em `GET /api/tutor/copies/{rid}/download`. A trilha de auditoria registra ações com identificadores e horário.

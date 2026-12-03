@@ -28,7 +28,7 @@ flowchart TD
 | Tela | Estrutura | Ação principal |
 | --- | --- | --- |
 | Entrada | Identidade visual, descrição breve e cartões por perfil | Escolher um perfil para explorar o protótipo |
-| Conta | Na aplicação, login, cadastro, confirmação, reenvio e recuperação. Veterinários e gestores usam TOTP | Entrar ou recuperar o acesso |
+| Conta | Escolha de perfil, login com e-mail e senha e cadastro com nome, e-mail e senha. Veterinários e gestores usam TOTP | Acessar uma conta existente ou criar uma conta com entrada automática |
 | Navegação interna | Cabeçalho com perfil e destinos da área. No celular, os destinos ficam agrupados sob o cabeçalho do wireframe | Alternar de seção dentro do perfil |
 
 ## Área do tutor
