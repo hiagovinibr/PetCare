@@ -45,6 +45,11 @@ class System(unittest.TestCase):
             self.assertEqual(r.status_code, status, r.text)
         r = self.c.post("/api/tutor/pets", json={"name": "X", "species": "Gato"}, headers=[(b"X-CSRF-Token", bytes([233]))])
         self.assertEqual(r.status_code, 403, r.text)
+        for path, size in [("/api/auth/login", 32), ("/api/admin/requests/x", 32), ("/api/ai/tutor", 512)]:
+            r = self.c.post(path, json={}, headers={"Content-Length": str(size * 1024 + 1)})
+            self.assertEqual(r.status_code, 413, r.text)
+        r = self.c.post("/api/auth/login", json={"email": "x" * (32 * 1024)}, headers={"Content-Length": "1"})
+        self.assertEqual(r.status_code, 413, r.text)
         self.call("/tutor/pets",{"name":"X","species":"Gato","owner_id":"x"},expected=422)
         self.assertIn("frame-ancestors 'none'",self.c.get("/").headers["content-security-policy"])
         self.assertIn("HttpOnly",self.c.post("/api/auth/demo",json={"role":"tutor"}).headers["set-cookie"])

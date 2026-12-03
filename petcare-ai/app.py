@@ -97,12 +97,13 @@ async def protections(request, call_next):
             return JSONResponse({"detail": "Tamanho do conteúdo obrigatório."}, 411)
         if not length.isascii() or not length.isdecimal():
             return JSONResponse({"detail": "Tamanho inválido."}, 400)
+        api_family = path.split("/", 3)[2] if path.startswith("/api/") else ""
+        max_length = {"auth": 32 * 1024, "admin": 32 * 1024, "ai": 512 * 1024}.get(api_family, 6_100_000)
         digits = length.lstrip("0") or "0"
-        if len(digits) > 7 or int(digits) > 6_100_000:
-            return JSONResponse({"detail": "Arquivo muito grande."}, 413)
-        # Read and cap body even if Transfer-Encoding is chunked.
-        body=await request.body()
-        if len(body)>6_100_000:return JSONResponse({"detail":"Arquivo muito grande."},413)
+        if len(digits) > 7 or int(digits) > max_length:
+            return JSONResponse({"detail": "Solicitação muito grande."}, 413)
+        if len(await request.body()) > max_length:
+            return JSONResponse({"detail": "Solicitação muito grande."}, 413)
     response=await call_next(request)
     response.headers["X-Content-Type-Options"]="nosniff"
     response.headers["X-Frame-Options"]="DENY"
