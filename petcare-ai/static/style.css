@@ -79,7 +79,6 @@ button.primary:not(:disabled):hover {
   object-position: center 42%;
 }
 .auth-panel-title p { margin-top: 5px; }
-.auth-links { display: flex; flex-wrap: wrap; justify-content: center; gap: 0 10px; }
 .role-card, .role-card .end { border-radius: 12px; }
 .role-card .role-icon, .role-card:nth-of-type(2) .role-icon { background: var(--surface); color: var(--violet); }
 .topbar { background: var(--surface); }

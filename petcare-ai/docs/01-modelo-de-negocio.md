@@ -21,7 +21,7 @@ O assistente apoia decisões do dia a dia com respostas educativas e referência
 - **Uso recorrente.** Uma agenda consultada com frequência e um histórico acessível podem manter o interesse entre consultas.
 - **Receita.** Uma assinatura para clínicas é uma hipótese comercial para validar com entrevistas e um piloto. O valor percebido pode ser avaliado pelo tempo gasto para localizar registros e enviar orientações. Preço, cobrança e condições do plano seguem em aberto.
 
-Um piloto pode observar os dois canais de entrada separadamente. Começar com contas de teste permite conferir cadastro, entrega de e-mail, autorização e recuperação de acesso antes de envolver tutores e profissionais convidados.
+Um piloto pode observar os dois canais de entrada separadamente. Começar com contas de teste permite conferir cadastro, entrada automática, login e autorização antes de envolver tutores e profissionais convidados.
 
 ## Custos e operação
 
@@ -29,7 +29,6 @@ Um piloto pode observar os dois canais de entrada separadamente. Começar com co
 | --- | --- | --- |
 | Vercel e PostgreSQL | Hospedar a API, o site e os dados | Tráfego, tempo de execução, volume armazenado, anexos e cópias de segurança |
 | GroqCloud | Responder às dúvidas gerais com pesquisa de fontes | Consultas, tokens e cotas de uso |
-| E-mail transacional | Confirmar cadastros e recuperar contas | Envios, reenvios e condições do provedor |
 | Atendimento e verificação | Validar cadastros profissionais e apoiar os perfis | Tempo por validação e por chamado |
 
 O orçamento deve ser estimado com o volume observado no piloto. Separe despesas mensais de infraestrutura, consumo por consulta de IA e horas de operação. O [guia de publicação](PUBLICACAO.md) lista os serviços e as configurações necessárias. A [documentação de segurança](SECURITY.md) descreve os controles aplicáveis antes de usar registros clínicos reais.
@@ -38,10 +37,9 @@ O orçamento deve ser estimado com o volume observado no piloto. Separe despesas
 
 | Indicador | Definição para o piloto | Decisão que informa |
 | --- | --- | --- |
-| Ativação do tutor | Percentual de tutores verificados que criam um pet e registram um cuidado em até sete dias | Onde simplificar o primeiro uso |
+| Ativação do tutor | Percentual de tutores cadastrados que criam um pet e registram um cuidado em até sete dias | Onde simplificar o primeiro uso |
 | Retorno semanal | Percentual de tutores ativados que voltam a registrar ou consultar a rotina na semana seguinte | Se a rotina gera uso recorrente |
 | Valor para a clínica | Tempo para localizar informações e compartilhar uma orientação, comparado ao processo adotado pela própria clínica | Se o portal resolve um problema pelo qual a clínica pagaria |
 | Cobertura e custo do assistente | Proporção de dúvidas gerais respondidas com fonte e custo por resposta, acompanhados de falhas e latência | Se a qualidade e o custo permitem ampliar o acesso |
-| Entrega de e-mail | Proporção de cadastros concluídos e reenvios solicitados | Se há dificuldades na confirmação de conta |
 
 Os indicadores de produto são critérios de avaliação propostos. A coleta pode começar com contagens agregadas e feedback dos participantes. A instrumentação disponível e os fluxos do produto estão descritos no [PRD](02-prd.md) e no [relatório de verificação](TEST_REPORT.md).

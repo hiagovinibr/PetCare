@@ -1,11 +1,11 @@
 # Relatório de verificação — 02/12/2026
 
-## Versão 2.1
+## Resultados históricos da versão 2.1
 
 - A suíte Python passou em 13 de 13 casos com SQLite e com PostgreSQL 17 local. Cobre contas, isolamento de acesso, recuperação de senha, reenvio de confirmação, agenda, documentos e contrato da Responses API. A resposta do provedor foi simulada para testar citações, indisponibilidade e ausência de dados de perfil no payload.
 - Em PostgreSQL 17 local, foram exercitados migração e importação da base SQLite, login de conta importada, histórico, confirmação idempotente de cuidado, acesso do veterinário com TOTP, publicação de PDF e exportação do prontuário em ZIP.
 - Em Microsoft Edge, foram exercitados os perfis de teste e a interface do assistente em desktop e celular. Os registros da rotina e os alertas locais foram processados pela API. As citações foram verificadas com uma resposta de teste. A suíte de renderização JavaScript passou em 30 cenários.
-- Os testes da Responses API acima se referem à integração anterior. Na versão atual, confira a Groq, a entrega de e-mail e o banco remoto no ambiente publicado. [Roteiro de publicação](PUBLICACAO.md#6-confira-a-publicação)
+- Na versão atual, confira o cadastro com entrada automática, a Groq e o banco remoto no ambiente publicado. [Roteiro de publicação](PUBLICACAO.md#6-confira-a-publicação)
 
 ## Resultados da versão 2.0
 
@@ -33,4 +33,4 @@
 
 ## Critérios para aceitação final além do ambiente local
 
-Executar `tests/browser_check.py` no Chromium local e verificar mobile, navegação por teclado e leitores de tela. Conectar o provedor escolhido, confirmar respostas de JSON na prática, comparar dataset sintético, configurar SMTP de homologação e validar trace e score no Langfuse. Realizar revisão de segurança, migração/backup/restore e conformidade definidos em SECURITY.md. A aplicação não deve ser tratada como ambiente apto a prontuários reais antes desses gates.
+Executar `tests/browser_check.py` no Chromium local e verificar mobile, navegação por teclado e leitores de tela. Exercitar o cadastro e o acesso em homologação, conferir respostas da Groq com dados sintéticos e validar trace e score no Langfuse quando configurado. Realizar revisão de segurança, migração/backup/restore e conformidade definidos em SECURITY.md. A aplicação não deve ser tratada como ambiente apto a prontuários reais antes desses gates.

@@ -27,7 +27,7 @@ Copy-Item .env.example .env
 
 No Linux ou macOS, use `python3 -m venv .venv`, `.venv/bin/python` e `cp .env.example .env` nos comandos equivalentes. Abra **http://127.0.0.1:8000**.
 
-- Crie uma conta de tutor e copie o código de confirmação do terminal. Quando configurar e-mail transacional, os códigos de confirmação e recuperação passam a chegar por e-mail.
+- Escolha **Tutor** ou **Veterinário** e crie uma conta com nome, e-mail e senha. O cadastro abre a sessão automaticamente. O tutor já pode usar a conta. O veterinário informa CRMV, UF e estabelecimento no portal para análise do gestor.
 - O banco local padrão é `data/petcare.sqlite3`. Para usar PostgreSQL, configure `DATABASE_URL` em `.env`. As tabelas são preparadas na inicialização.
 - Para testar com contas e dados fictícios, rode `python run.py --demo`. O comando usa a base separada `data/demo.sqlite3`, mesmo quando houver uma URL PostgreSQL na configuração local.
 - Para liberar o portal clínico, crie um gestor com `python manage.py create-admin --name "Gestor" --email gestor@exemplo.com.br`. O gestor entra pelo login normal, configura autenticação em duas etapas e verifica manualmente CRMV e vínculo com a clínica. Consulte o [guia de publicação](docs/PUBLICACAO.md) para criar o gestor no banco remoto.

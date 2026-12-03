@@ -24,8 +24,8 @@ def create_admin(args):
             raise SystemExit("Conta já existe.")
         user_id = uid()
         con.execute(
-            "INSERT INTO users(id,email,name,password,role,verified,status,created_at) "
-            "VALUES(?,?,?,?, 'admin',1,'active',?)",
+            "INSERT INTO users(id,email,name,password,role,status,created_at) "
+            "VALUES(?,?,?,?, 'admin','active',?)",
             (user_id, email, args.name, password_hash(password), now()),
         )
         audit(con, user_id, "admin.create", "user", user_id)
@@ -35,8 +35,8 @@ def create_admin(args):
 def list_professionals():
     with db() as con:
         for professional in con.execute(
-            "SELECT u.name,u.email,u.crm,u.uf,c.name company,u.status,u.verified "
-            "FROM users u JOIN clinics c ON c.id=u.clinic_id WHERE u.role='vet' AND u.demo=0"
+            "SELECT u.name,u.email,u.crm,u.uf,c.name company,u.status "
+            "FROM users u LEFT JOIN clinics c ON c.id=u.clinic_id WHERE u.role='vet' AND u.demo=0"
         ):
             print(dict(professional))
 

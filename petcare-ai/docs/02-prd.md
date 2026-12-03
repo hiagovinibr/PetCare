@@ -10,15 +10,15 @@ O projeto tem um modo regular com contas próprias e um modo local de demonstra�
 
 | Perfil | Jornada principal |
 | --- | --- |
-| Tutor | Confirmar o e-mail, fazer uma pergunta geral, cadastrar o pet, registrar um cuidado e consultar a agenda |
-| Veterinário | Confirmar o e-mail, aguardar aprovação, habilitar o segundo fator e atender um pet autorizado pela clínica |
+| Tutor | Criar uma conta, fazer uma pergunta geral, cadastrar o pet, registrar um cuidado e consultar a agenda |
+| Veterinário | Criar uma conta, informar os dados profissionais, aguardar aprovação, habilitar o segundo fator e atender um pet autorizado pela clínica |
 | Gestor | Configurar o segundo fator, verificar o cadastro profissional, aprovar o vínculo com a clínica e acompanhar a operação |
 
 ## Requisitos funcionais e critérios de aceite
 
 | ID | Requisito | Critério de aceite |
 | --- | --- | --- |
-| RF-01 | Cadastro, acesso e recuperação por e-mail | O tutor cadastra a conta, recebe e confirma um código, entra e usa a recuperação para gerar uma nova senha. Após a redefinição, o código usado e as sessões anteriores deixam de ser válidos. |
+| RF-01 | Cadastro e acesso à conta | Tutor e veterinário informam nome, e-mail e senha. O cadastro cria a sessão automaticamente. Em acessos futuros, usam o e-mail e a senha cadastrados. |
 | RF-02 | Cadastro de pets | O tutor cadastra e consulta seu cão ou gato. O perfil e os dados associados aparecem ao entrar novamente. A tentativa de acessar um pet de outro tutor recebe erro de autorização. |
 | RF-03 | Histórico e agenda | O tutor registra um cuidado manualmente, visualiza o histórico e acompanha compromissos e pendências na agenda. Concluir ou cancelar um item altera seu estado na tela e o estado persiste ao recarregar. |
 | RF-04 | Dúvidas gerais do assistente | Com a integração habilitada, o tutor autenticado faz uma pergunta sobre alimentação ou comportamento antes de cadastrar um pet, abre uma fonte citada e faz uma pergunta de acompanhamento. Uma consulta com evidência insuficiente informa essa condição. Uma indisponibilidade apresenta um estado de erro compreensível e mantém a rotina acessível. |
@@ -34,7 +34,7 @@ O projeto tem um modo regular com contas próprias e um modo local de demonstra�
 | RNF-01 | Interface em português brasileiro, adaptada ao celular e ao computador | Exercitar login, navegação, troca de modo do assistente e registro de cuidado com mouse, toque e teclado. Conferir foco visível e mensagens de erro legíveis. |
 | RNF-02 | Sessões seguras e autorização no servidor | Conferir o uso de HTTPS em produção, o cookie seguro e o bloqueio de mutações sem proteção contra CSRF. Repetir testes de autorização com dois tutores e duas clínicas. |
 | RNF-03 | Privacidade e rastreabilidade da IA | Inspecionar a chamada de dúvidas gerais e verificar o envio apenas da pergunta e do trecho recente da conversa. Para uma resposta com evidência, conferir se as citações clicáveis correspondem a fontes autorizadas. Verificar métricas sem conteúdo clínico. |
-| RNF-04 | Persistência e operação em produção | Publicar a API e o site com PostgreSQL, serviço de e-mail e Groq configurados. Após reinício, verificar conta, pet e registro já criados. Exercitar confirmação e recuperação com destinatário real, além de uma resposta da IA com fontes. |
+| RNF-04 | Persistência e operação em produção | Publicar a API e o site com PostgreSQL e configurar Groq para Dúvidas gerais. Após reinício, verificar login, pet e registro já criados. Exercitar a entrada automática pelo cadastro e uma resposta da IA com fontes. |
 
 ## Regras de produto
 
@@ -46,4 +46,4 @@ O projeto tem um modo regular com contas próprias e um modo local de demonstra�
 
 ## Validação da publicação
 
-A validação reúne três percursos com contas distintas. O tutor confirma a conta, faz uma pergunta geral e registra um cuidado. O gestor verifica e aprova o profissional. O veterinário recebe a autorização do tutor, finaliza um atendimento e publica um documento. A homologação exige repetir os percursos em ambiente publicado com credenciais configuradas e dados de teste. Consulte o [guia de publicação](PUBLICACAO.md) e a [documentação de segurança](SECURITY.md).
+A validação reúne três percursos com contas distintas. O tutor cria uma conta, faz uma pergunta geral e registra um cuidado. O veterinário abre uma conta, envia os dados profissionais e o gestor revisa a solicitação. Com a aprovação e o segundo fator, o veterinário recebe a autorização do tutor, finaliza um atendimento e publica um documento. A homologação exige repetir os percursos em ambiente publicado com credenciais configuradas e dados de teste. Consulte o [guia de publicação](PUBLICACAO.md) e a [documentação de segurança](SECURITY.md).

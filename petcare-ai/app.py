@@ -5,22 +5,17 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, ConfigDict, Field
 from pathlib import Path
-from datetime import date, datetime, timedelta, timezone
+from datetime import date, datetime
 from contextlib import asynccontextmanager
 from collections import defaultdict, deque
 from threading import Lock
-import os, re, secrets, hashlib, hmac, time, base64, binascii, struct, json, smtplib, io, zipfile
-from email.message import EmailMessage
-from ssl import create_default_context
+import os, re, secrets, hashlib, hmac, time, base64, binascii, struct, json, io, zipfile
 from typing import Literal
-import logging
-import httpx
 import db as store
 from db import db,row,rows,uid,now,today,days_from,audit,password_hash,verify_password,token_hash
 import ai
 
 ROOT=Path(__file__).parent
-LOG = logging.getLogger(__name__)
 def hosted():
     return os.getenv("VERCEL") == "1" or os.getenv("PETCARE_ENV", "").strip().lower() == "production"
 
@@ -120,14 +115,12 @@ class Login(Strict):
     email:str=Field(min_length=3,max_length=254);password:str=Field(min_length=1,max_length=128);otp:str=Field(default="",max_length=12)
 class Register(Strict):
     name:str=Field(min_length=2,max_length=100);email:str=Field(min_length=3,max_length=254);password:str=Field(min_length=12,max_length=128)
-    role:str;crm:str=Field(default="",max_length=40);uf:str=Field(default="",max_length=2);company:str=Field(default="",max_length=120);cnpj:str=Field(default="",max_length=25)
-class Verify(Strict):
-    code:str=Field(min_length=10,max_length=200)
-class EmailInput(Strict):
-    email: str = Field(min_length=3, max_length=254)
-class ResetPassword(EmailInput):
-    code: str = Field(min_length=10, max_length=200)
-    password: str = Field(min_length=12, max_length=128)
+    role: Literal["tutor", "vet"]
+class ProfessionalProfile(Strict):
+    crm: str = Field(min_length=1, max_length=40)
+    uf: str = Field(min_length=2, max_length=2)
+    company: str = Field(min_length=1, max_length=120)
+    cnpj: str = Field(default="", max_length=25)
 class Otp(Strict):
     code:str=Field(min_length=6,max_length=6)
 class DemoLogin(Strict):
@@ -199,7 +192,7 @@ def kind_ok(s):
 def valid_email(s):
     if not re.fullmatch(r"[^\s@]+@[^\s@]+\.[^\s@]+",s):err(422,"E-mail inválido.")
     return s.lower()
-def safe_user(u):return {k:u.get(k) for k in ["id","email","name","role","verified","crm","uf","clinic_id","clinic_name","status","mfa_enabled","demo"]}
+def safe_user(u):return {k:u.get(k) for k in ["id","email","name","role","crm","uf","clinic_id","clinic_name","status","mfa_enabled","demo"]}
 def actor(req,con,role=None,ready=True):
     raw=req.cookies.get(COOKIE)
     if not raw:err(401,"Entre na sua conta.")
@@ -208,7 +201,6 @@ def actor(req,con,role=None,ready=True):
     if req.method not in ("GET","HEAD","OPTIONS") and not hmac.compare_digest(req.headers.get("x-csrf-token",""),u["csrf"]):err(403,"Sessão sem autorização para alterar dados.")
     if role and u["role"]!=role:err(403,"Você não tem permissão para este recurso.")
     if ready:
-        if not u["verified"]:err(403,"Confirme seu e-mail.")
         if u["status"]!="active":err(403,"Conta em verificação.")
         if u["role"]=="vet" and u["clinic_status"]!="verified":err(403,"Clínica em verificação.")
         if u["role"] in ("vet","admin") and not u["demo"] and (not u["mfa_enabled"] or not u["mfa_ok"]):err(403,"Configure ou confirme a autenticação de dois fatores.")
@@ -218,7 +210,9 @@ def create_session(con,u,response,mfa_ok=False):
     con.execute("DELETE FROM sessions WHERE expires_at<=?",(now(),))
     con.execute("INSERT INTO sessions VALUES(?,?,?,?,?)",(token_hash(raw),u["id"],csrf,days_from(1),int(mfa_ok)))
     response.set_cookie(COOKIE,raw,max_age=86400,httponly=True,secure=secure_cookies(),samesite="strict",path="/")
-    return {"user":safe_user(u),"csrf":csrf}
+    return session_payload(u, csrf, mfa_ok)
+def session_payload(user, csrf, mfa_ok):
+    return {"user": safe_user(user), "csrf": csrf, "mfa_ok": bool(mfa_ok)}
 def otp_counter(secret,code,last):
     try:
         key=base64.b32decode(secret+"="*((8-len(secret)%8)%8),casefold=True)
@@ -230,56 +224,6 @@ def otp_counter(secret,code,last):
             if hmac.compare_digest(expected,code):return count
     except (ValueError,TypeError,binascii.Error):pass
     return None
-def mail_configuration():
-    smtp_sender = os.getenv("SMTP_FROM", "").strip()
-    resend_sender = os.getenv("RESEND_FROM", "").strip() or smtp_sender
-    if os.getenv("RESEND_API_KEY", "").strip() and resend_sender:
-        return "resend", resend_sender
-    if os.getenv("SMTP_HOST", "").strip() and (smtp_sender or not hosted()):
-        return "smtp", smtp_sender or "petcare@localhost"
-    return None
-
-def local_verification():
-    return not hosted() and not mail_configuration() and os.getenv("PETCARE_LOCAL_VERIFICATION", "1") == "1"
-
-def code_expiring_in(minutes):
-    return (datetime.now(timezone.utc) + timedelta(minutes=minutes)).isoformat(timespec="seconds")
-
-def email_code(email, code, *, reset=False):
-    config = mail_configuration()
-    if not config:
-        if not local_verification():
-            err(503, "O envio de e-mail está temporariamente indisponível.")
-        label = "recuperação" if reset else "verificação"
-        print(f"PetCare: código local de {label} para {email}: {code}", flush=True)
-        return "terminal"
-
-    provider, sender = config
-    subject = "Redefina sua senha no PetCare" if reset else "Confirme seu e-mail no PetCare"
-    screen = "redefinição de senha" if reset else "confirmação de e-mail"
-    minutes = 20 if reset else 30
-    message = f"Copie o código abaixo na tela de {screen}. Ele expira em {minutes} minutos.\n\n{code}"
-    try:
-        if provider == "resend":
-            response = httpx.post(
-                "https://api.resend.com/emails", timeout=8,
-                headers={"Authorization": "Bearer " + os.environ["RESEND_API_KEY"].strip()},
-                json={"from": sender, "to": [email], "subject": subject, "text": message},
-            )
-            response.raise_for_status()
-            return "email"
-        m=EmailMessage();m["Subject"]=subject;m["From"]=sender;m["To"]=email
-        m.set_content(message)
-        with smtplib.SMTP(os.environ["SMTP_HOST"].strip(),int(os.getenv("SMTP_PORT","587")),timeout=8) as smtp:
-            smtp.starttls(context=create_default_context())
-            if os.getenv("SMTP_USER"):smtp.login(os.environ["SMTP_USER"],os.environ["SMTP_PASSWORD"])
-            smtp.send_message(m)
-        return "email"
-    except httpx.HTTPStatusError as exc:
-        LOG.warning("Provedor de e-mail %s rejeitou o envio (HTTP %s).", provider, exc.response.status_code)
-    except (httpx.HTTPError, OSError, KeyError, ValueError) as exc:
-        LOG.warning("Falha de envio pelo provedor de e-mail %s (%s).", provider, type(exc).__name__)
-    err(503, "O envio de e-mail falhou. Tente novamente em instantes.")
 def owner_pet(con,u,pid):
     p=row(con,"SELECT * FROM pets WHERE id=? AND owner_id=?",(pid,u["id"]))
     if not p:err(404,"Pet não encontrado.")
@@ -314,7 +258,7 @@ def config():
     return {
         "demo": DEMO(), "ai_mode": ai.mode(), "ai_sources": ai.knowledge_enabled(),
         "langfuse_configured": bool(os.getenv("LANGFUSE_PUBLIC_KEY") and os.getenv("LANGFUSE_SECRET_KEY")),
-        "local_verification": local_verification(), "registration_available": bool(mail_configuration()) or local_verification(),
+        "registration_available": not DEMO(),
         "max_pdf_mb": max_pdf_mb(),
     }
 @app.post("/api/auth/demo")
@@ -326,123 +270,70 @@ def demo(req:Request,res:Response,body:DemoLogin):
     with db(True) as con:
         u=row(con,"SELECT u.*,c.name clinic_name FROM users u LEFT JOIN clinics c ON c.id=u.clinic_id WHERE email=? AND demo=1",(mail,))
         return create_session(con,u,res,True)
-@app.post("/api/auth/register",status_code=201)
-def register(req:Request,body:Register):
-    if DEMO():err(403,"Use o modo regular para criar contas.")
-    throttle("register:"+ip(req),8,300)
-    email=valid_email(body.email)
-    if body.role not in ("tutor","vet"):err(422,"Perfil inválido.")
-    if email.endswith("@demo.invalid"):err(422,"Domínio reservado.")
-    if len(set(body.password))<5:err(422,"Use uma senha mais variada.")
-    if body.role=="vet" and (not body.company or not body.crm or body.uf.upper() not in UFS):err(422,"Informe CRMV, UF e empresa.")
-    if not (mail_configuration() or local_verification()):err(503,"Serviço de e-mail indisponível.")
-    code=secrets.token_urlsafe(24); user=uid()
-    # Mail is sent only to the address submitted for this verification action.
-    with db(True) as con:
-        if row(con,"SELECT id FROM users WHERE lower(email)=?",(email,)):err(409,"Já existe uma conta com esse e-mail.")
-        clinic=None
-        if body.role=="vet":
-            clinic=uid();con.execute("INSERT INTO clinics VALUES(?,?,?,?,?)",(clinic,body.company,body.cnpj,"pending",now()))
-        con.execute("INSERT INTO users(id,email,name,password,role,crm,uf,clinic_id,status,created_at) VALUES(?,?,?,?,?,?,?,?,?,?)",
-            (user,email,body.name,password_hash(body.password),body.role,body.crm if clinic else "",body.uf.upper() if clinic else "",clinic,"pending",now()))
-        con.execute("INSERT INTO verifications VALUES(?,?,?,?,0)",(uid(),user,token_hash(code),code_expiring_in(30)))
-        audit(con,user,"account.register","user",user)
-    try:
-        delivery = email_code(email, code)
-    except HTTPException:
-        delivery = "failed"
-    return {"ok":True,"delivery":delivery}
-
-def request_auth_code(req, body, *, reset):
-    if DEMO():err(403,"Use o modo regular para acessar sua conta.")
-    if not (mail_configuration() or local_verification()):err(503,"Serviço de e-mail indisponível.")
+@app.post("/api/auth/register", status_code=201)
+def register(req: Request, res: Response, body: Register):
+    if DEMO():
+        err(403, "Use o modo regular para criar contas.")
+    throttle("register:" + ip(req), 8, 300)
     email = valid_email(body.email)
-    action = "password-forgot" if reset else "verification-resend"
-    throttle(f"{action}:{ip(req)}", 10, 300)
-    throttle(f"{action}-email:{email}", 3, 900)
-    code = secrets.token_urlsafe(24)
-    with db(True) as con:
-        user = row(con, "SELECT id,verified,status FROM users WHERE lower(email)=? AND demo=0", (email,))
-        if user and user["status"] not in ("rejected", "suspended") and bool(user["verified"]) == reset:
-            if reset:
-                con.execute("""
-                    INSERT INTO password_reset(user_id,code,expires,used) VALUES(?,?,?,0)
-                    ON CONFLICT(user_id) DO UPDATE SET code=excluded.code,expires=excluded.expires,used=0
-                """, (user["id"], token_hash(code), code_expiring_in(20)))
-            else:
-                con.execute("DELETE FROM verifications WHERE user_id=? AND expires_at<=?", (user["id"], now()))
-                con.execute("INSERT INTO verifications VALUES(?,?,?,?,0)", (uid(), user["id"], token_hash(code), code_expiring_in(30)))
-        else:
-            user = None
-    if user:
-        try:
-            email_code(email, code, reset=reset)
-        except HTTPException:
-            # Preserve a neutral response even when delivery to an existing account fails.
-            pass
-    return {"message": "Se a conta estiver apta, o código será enviado ao e-mail informado."}
-
-@app.post("/api/auth/verification/resend")
-def resend_verification(req: Request, body: EmailInput):
-    return request_auth_code(req, body, reset=False)
-
-@app.post("/api/auth/verify")
-def verify(req:Request,body:Verify):
-    throttle("verify:"+ip(req),15,300)
-    with db(True) as con:
-        v=row(con,"SELECT * FROM verifications WHERE token_hash=? AND used=0 AND expires_at>?",(token_hash(body.code),now()))
-        if not v:err(400,"Código inválido ou expirado.")
-        con.execute("UPDATE verifications SET used=1 WHERE user_id=?",(v["user_id"],))
-        con.execute("UPDATE users SET verified=1,status=CASE WHEN role='tutor' THEN 'active' ELSE status END WHERE id=?",(v["user_id"],))
-        audit(con,v["user_id"],"email.verify","user",v["user_id"])
-    return {"ok":True}
-
-@app.post("/api/auth/password/forgot")
-def forgot_password(req: Request, body: EmailInput):
-    return request_auth_code(req, body, reset=True)
-
-@app.post("/api/auth/password/reset")
-def reset_password(req: Request, body: ResetPassword):
-    email = valid_email(body.email)
-    throttle("password-reset:" + ip(req), 15, 300)
-    throttle("password-reset-email:" + email, 6, 300)
+    if email.endswith("@demo.invalid"):
+        err(422, "Domínio reservado.")
     if len(set(body.password)) < 5:
         err(422, "Use uma senha mais variada.")
-    new_password = password_hash(body.password)
+    user_id = uid()
+    status = "active" if body.role == "tutor" else "pending"
+    hashed_password = password_hash(body.password)
     with db(True) as con:
-        reset = row(con, """
-            SELECT r.user_id,r.code FROM password_reset r JOIN users u ON u.id=r.user_id
-            WHERE lower(u.email)=? AND u.demo=0 AND u.verified=1 AND u.status NOT IN ('rejected','suspended')
-                AND r.used=0 AND r.expires>?
-        """, (email, now()))
-        if not reset or not hmac.compare_digest(reset["code"], token_hash(body.code)):
-            err(400, "Código inválido ou expirado.")
-        user_id = reset["user_id"]
-        con.execute("UPDATE password_reset SET used=1 WHERE user_id=?", (user_id,))
-        con.execute("UPDATE users SET password=? WHERE id=?", (new_password, user_id))
-        con.execute("DELETE FROM sessions WHERE user_id=?", (user_id,))
-        audit(con, user_id, "auth.password_reset", "user", user_id)
-    return {"message": "Senha redefinida. Entre com sua nova senha."}
+        if row(con, "SELECT id FROM users WHERE lower(email)=?", (email,)):
+            err(409, "Já existe uma conta com esse e-mail. Entre com sua senha.")
+        con.execute(
+            "INSERT INTO users(id,email,name,password,role,status,created_at) VALUES(?,?,?,?,?,?,?)",
+            (user_id, email, body.name, hashed_password, body.role, status, now()),
+        )
+        user = row(con, "SELECT * FROM users WHERE id=?", (user_id,))
+        audit(con, user_id, "account.register", "user", user_id)
+        return create_session(con, user, res)
+
+@app.post("/api/auth/professional-profile")
+def submit_professional_profile(req: Request, body: ProfessionalProfile):
+    uf = body.uf.upper()
+    if uf not in UFS:
+        err(422, "Informe uma UF válida.")
+    with db(True) as con:
+        user = actor(req, con, "vet", ready=False)
+        if not user["clinic_id"]:
+            if user["status"] != "pending":
+                err(409, "A conta precisa estar em análise para enviar os dados profissionais.")
+            clinic_id = uid()
+            con.execute("INSERT INTO clinics VALUES(?,?,?,?,?)", (clinic_id, body.company, body.cnpj, "pending", now()))
+            con.execute("UPDATE users SET crm=?,uf=?,clinic_id=? WHERE id=?", (body.crm, uf, clinic_id, user["id"]))
+            audit(con, user["id"], "professional.submit", "user", user["id"])
+            user.update(crm=body.crm, uf=uf, clinic_id=clinic_id, clinic_name=body.company)
+        return session_payload(user, user["csrf"], user["mfa_ok"])
+
 @app.post("/api/auth/login")
 def login(req:Request,res:Response,body:Login):
     email=valid_email(body.email);throttle("login:"+ip(req),30,60);throttle("login-email:"+email,8,120)
     with db(True) as con:
         u=row(con,"SELECT u.*,c.name clinic_name FROM users u LEFT JOIN clinics c ON c.id=u.clinic_id WHERE lower(u.email)=?",(email,))
         if not verify_password(body.password,u["password"] if u else DUMMY_HASH) or not u or u["demo"] or u["status"] in ("rejected","suspended"):err(401,"E-mail, senha ou conta inválida.")
-        if not u["verified"]:err(403,"Confirme o e-mail antes de entrar.")
         mfa_ok=False
         if u["mfa_enabled"]:
             if not body.otp:return {"mfa_required":True}
             ctr=otp_counter(u["mfa_secret"],body.otp,u["mfa_last"])
             if ctr is None:err(401,"Código de autenticação inválido ou já utilizado.")
             con.execute("UPDATE users SET mfa_last=? WHERE id=?",(ctr,u["id"]));mfa_ok=True
+        if u["role"] == "tutor" and u["status"] == "pending":
+            # Tutors registered under the old email flow can activate with their existing password.
+            con.execute("UPDATE users SET status='active' WHERE id=?", (u["id"],))
+            u["status"] = "active"
         audit(con,u["id"],"auth.login","user",u["id"])
         return create_session(con,u,res,mfa_ok)
 @app.get("/api/me")
 def me(req:Request):
     with db() as con:
         u=actor(req,con,ready=False)
-        return {"user":safe_user(u),"csrf":u["csrf"],"mfa_ok":bool(u["mfa_ok"])}
+        return session_payload(u, u["csrf"], u["mfa_ok"])
 @app.post("/api/auth/logout")
 def logout(req:Request,res:Response,body:Empty):
     with db(True) as con:
@@ -452,7 +343,7 @@ def logout(req:Request,res:Response,body:Empty):
 def mfa_setup(req:Request,body:Empty):
     with db(True) as con:
         u=actor(req,con,ready=False)
-        if u["demo"] or not u["verified"] or u["status"]!="active" or u["mfa_enabled"]:err(403,"Não é possível configurar neste estado.")
+        if u["demo"] or u["status"]!="active" or u["mfa_enabled"]:err(403,"Não é possível configurar neste estado.")
         secret=base64.b32encode(secrets.token_bytes(20)).decode().rstrip("=")
         con.execute("UPDATE users SET mfa_secret=?,mfa_last=-1 WHERE id=?",(secret,u["id"]))
         return {"secret":secret}
@@ -473,7 +364,7 @@ def mfa_enable(req:Request,body:Otp):
 def admin_requests(req:Request):
     with db() as con:
         u=actor(req,con,"admin")
-        return rows(con,"SELECT u.id,u.name,u.email,u.crm,u.uf,u.verified,c.name company,c.cnpj,u.status,u.clinic_id FROM users u JOIN clinics c ON c.id=u.clinic_id WHERE u.role='vet' AND u.demo=? ORDER BY u.created_at DESC",(u["demo"],))
+        return rows(con,"SELECT u.id,u.name,u.email,u.crm,u.uf,c.name company,c.cnpj,u.status,u.clinic_id FROM users u JOIN clinics c ON c.id=u.clinic_id WHERE u.role='vet' AND u.demo=? ORDER BY u.created_at DESC",(u["demo"],))
 @app.get("/api/admin/clinics")
 def admin_clinics(req:Request):
     with db() as con:
@@ -484,7 +375,7 @@ def admin_review(req:Request,user_id:str,body:ReviewAccount):
     if body.decision not in ("approve","reject","suspend"):err(422,"Decisão inválida.")
     with db(True) as con:
         u=actor(req,con,"admin");target=row(con,"SELECT * FROM users WHERE id=? AND role='vet' AND demo=?",(user_id,u["demo"]))
-        if not target or not target["verified"]:err(404,"Profissional não encontrado ou e-mail não verificado.")
+        if not target or not target["clinic_id"]:err(404,"Pedido de verificação profissional não encontrado.")
         if body.decision=="approve" and target["status"]!="pending":err(409,"Somente pedidos pendentes podem ser aprovados.")
         if body.decision=="suspend" and target["status"]!="active":err(409,"Somente profissional ativo pode ser suspenso.")
         status={"approve":"active","reject":"rejected","suspend":"suspended"}[body.decision]

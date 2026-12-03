@@ -59,7 +59,7 @@ async function api(path,method="GET",data){
 }
 function setUser(result){S.user=result.user;S.csrf=result.csrf;S.mfa=!!result.mfa_ok;S.page="home";S.selected=null;S.patient=null;S.detail=null;S.chat=[];S.chatScope="general";S.chatDrafts={general:"",routine:""};S.revision=null;S.search="";S.petOpen=false;S.sending=false;S.epoch=(S.epoch||0)+1}
 function field(label,name,type="text",value="",opts={}){
- const a=' name="'+esc(name)+'" '+(opts.required?"required ":"")+(opts.max?'maxlength="'+opts.max+'" ':"")+(opts.min?'min="'+esc(opts.min)+'" ':"")+(opts.maxValue?'max="'+esc(opts.maxValue)+'" ':"")+(opts.step?'step="'+esc(opts.step)+'" ':"")+(opts.placeholder?'placeholder="'+esc(opts.placeholder)+'" ':"")+(opts.autocomplete?'autocomplete="'+esc(opts.autocomplete)+'" ':"");
+ const a=' name="'+esc(name)+'" '+(opts.required?"required ":"")+(opts.minLength?'minlength="'+opts.minLength+'" ':"")+(opts.max?'maxlength="'+opts.max+'" ':"")+(opts.min?'min="'+esc(opts.min)+'" ':"")+(opts.maxValue?'max="'+esc(opts.maxValue)+'" ':"")+(opts.step?'step="'+esc(opts.step)+'" ':"")+(opts.placeholder?'placeholder="'+esc(opts.placeholder)+'" ':"")+(opts.autocomplete?'autocomplete="'+esc(opts.autocomplete)+'" ':"");
  if(type==="select")return '<label>'+esc(label)+'<select '+a+'>'+opts.options.map(([v,l])=>'<option value="'+esc(v)+'" '+(String(v)===String(value)?"selected":"")+'>'+esc(l)+'</option>').join("")+'</select></label>';
  if(type==="textarea")return '<label>'+esc(label)+'<textarea '+a+'>'+esc(value)+'</textarea></label>';
  return '<label>'+esc(label)+'<input '+a+' type="'+esc(type)+'" '+(type==="file"?'accept=".pdf,application/pdf"': 'value="'+esc(value)+'"')+'></label>'
@@ -78,43 +78,76 @@ const badge=(label,cl="")=>'<span class="badge '+cl+'">'+esc(label)+'</span>';
 const header=(title,sub,actions="")=>'<div class="page-head"><div><h1>'+esc(title)+'</h1><p>'+esc(sub)+'</p></div>'+actions+'</div>';
 const section=(title,right="")=>'<div class="section-head"><h2>'+esc(title)+'</h2>'+right+'</div>';
 const modeLabel=m=>m==="generativa"?"GenAI conectada":m==="local-fallback"?"Modo local · provedor indisponível":"Modo local · regras e histórico";
-const authEmail=()=>field("E-mail","email","email",S.loginEmail||"",{required:true,autocomplete:"email"});
 const authError='<div class="error" role="alert"></div>';
+function bindAuthForm(selector, submit){
+ const form=$(selector);
+ if(!form)return;
+ form.addEventListener("submit",async event=>{
+  event.preventDefault();
+  const button=form.querySelector('[type=submit]');
+  button.disabled=true;
+  try{await submit(vals(form))}catch(error){errForm(form,error)}finally{button.disabled=false}
+ });
+}
 function renderAuth(){
- const mode=S.auth;let body="";
- const emailAvailable=S.config.registration_available!==false;
- const loginBack=btn("Voltar para entrar","auth-mode","login","ghost","back");
+ const mode=S.auth;
+ const isRegistration=mode==="register";
+ const roleLabel=S.role==="vet"?"veterinário":"tutor";
+ let body="";
  if(mode==="choose"){body='<div class="auth-panel-title"><h2>Acesse o PetCare</h2><p>Escolha seu perfil para continuar.</p></div>'+["tutor","vet"].map(r=>'<button class="role-card" data-act="choose-role" data-id="'+r+'"><span class="role-icon">'+icon(r==="tutor"?"pets":"med")+'</span><span class="grow"><strong>'+ (r==="tutor"?"Sou tutor":"Sou veterinário")+'</strong><small>'+(r==="tutor"?"Cuide dos seus pets e tire dúvidas com IA":"Gerencie pacientes e prontuários")+'</small></span><span class="end">'+icon("arrow")+'</span></button>').join("")+
  (S.config.demo?'<div class="note"><b>Demonstração local</b><p>Explore com dados fictícios, sem precisar cadastrar.</p><div class="button-row">'+btn("Testar tutor","demo","tutor","secondary small")+btn("Testar veterinário","demo","vet","secondary small")+'</div></div>':"")}
- else if(mode==="verify"){body=loginBack+'<h2>Confirme seu e-mail</h2><p>'+(S.config.local_verification?"Em desenvolvimento, consulte o código no terminal do servidor.":"Quando receber o código por e-mail, informe-o abaixo.")+'</p><form id="auth-form" class="form">'+field("Código","code","text","",{required:true,autocomplete:"one-time-code"})+authError+'<button class="primary" type="submit">Confirmar e-mail</button></form>'+(emailAvailable?btn("Reenviar código","auth-mode","resend","ghost"):"")}
- else if(mode==="resend"){body=btn("Voltar para confirmação","auth-mode","verify","ghost","back")+'<h2>Reenvie a confirmação</h2><p>Informe o e-mail que você usou para criar a conta.</p><form id="auth-form" class="form">'+authEmail()+authError+'<button class="primary" type="submit">Solicitar novo código</button></form>'}
- else if(mode==="login"){body=btn("Voltar","auth-mode","choose","ghost","back")+'<h2>Entrar como '+(S.role==="vet"?"veterinário":"tutor")+'</h2><form id="auth-form" class="form">'+authEmail()+field("Senha","password","password","",{required:true,autocomplete:"current-password"})+(S.otp?field("Código do autenticador","otp","text","",{required:true,max:6,autocomplete:"one-time-code"}):"")+authError+'<button type="submit" class="primary">Entrar</button></form>'+(emailAvailable?btn("Criar conta","auth-mode","register","secondary"):'<p class="note">Cadastro e recuperação temporariamente indisponíveis porque o envio de e-mail está inativo.</p>')+'<div class="auth-links">'+btn("Confirmar meu e-mail","auth-mode","verify","ghost")+(emailAvailable?btn("Esqueci minha senha","auth-mode","forgot","ghost"):"")+'</div>'}
- else if(mode==="forgot"){body=loginBack+'<h2>Recupere sua senha</h2><p>Informe o e-mail da conta para solicitar um código de recuperação.</p><form id="auth-form" class="form">'+authEmail()+authError+'<button class="primary" type="submit">Solicitar código</button></form>'+btn("Já tenho um código","auth-mode","reset","secondary")}
- else if(mode==="reset"){body=loginBack+'<h2>Escolha uma nova senha</h2><p>'+(S.config.local_verification?"Em desenvolvimento, consulte o código no terminal do servidor.":"Use o código enviado ao e-mail da conta.")+'</p><form id="auth-form" class="form">'+authEmail()+field("Código","code","text","",{required:true,autocomplete:"one-time-code"})+field("Nova senha (mínimo 12 caracteres)","password","password","",{required:true,autocomplete:"new-password"})+authError+'<button class="primary" type="submit">Alterar senha</button></form>'+btn("Solicitar outro código","auth-mode","forgot","ghost")}
- else if(mode==="register"){body=btn("Voltar","auth-mode","login","ghost","back")+'<h2>Criar conta '+(S.role==="vet"?"profissional":"de tutor")+'</h2><form id="auth-form" class="form">'+field("Nome","name","text","",{required:true,max:100,autocomplete:"name"})+field("E-mail","email","email","",{required:true,autocomplete:"email"})+field("Senha (mínimo 12 caracteres)","password","password","",{required:true,autocomplete:"new-password"})+
- (S.role==="vet"?'<div class="two">'+field("CRMV","crm","text","",{required:true})+field("UF","uf","select","",{required:true,options:[["","Selecione a UF"],..."AC AL AP AM BA CE DF ES GO MA MT MS MG PA PB PR PE PI RJ RN RS RO RR SC SP SE TO".split(" ").map(x=>[x,x])]})+'</div>'+field("Empresa / estabelecimento","company","text","",{required:true})+field("CNPJ (quando aplicável)","cnpj","text","")+'<div class="note">O acesso clínico permanece bloqueado até a conferência do CRMV, do vínculo com a empresa e da autenticação de dois fatores.</div>':"")+authError+'<button type="submit" class="primary">Criar conta</button></form>'}
+ else{
+  body=btn("Voltar","auth-mode",isRegistration?"login":"choose","ghost","back")+
+   '<h2>'+(isRegistration?"Criar conta de ":"Entrar como ")+roleLabel+'</h2><form id="auth-form" class="form">'+
+   (isRegistration?field("Nome","name","text","",{required:true,minLength:2,max:100,autocomplete:"name"}):"")+
+   field("E-mail","email","email",S.loginEmail||"",{required:true,max:254,autocomplete:"username"})+
+   field(isRegistration?"Senha (mínimo 12 caracteres)":"Senha","password","password","",{
+    required:true,minLength:isRegistration?12:0,max:128,autocomplete:isRegistration?"new-password":"current-password"
+   })+(!isRegistration&&S.otp?field("Código do autenticador","otp","text","",{required:true,minLength:6,max:6,autocomplete:"one-time-code"}):"")+
+   authError+'<button type="submit" class="primary">'+(isRegistration?"Criar conta":"Entrar")+'</button></form>'+
+   (isRegistration?"":btn("Criar conta","auth-mode","register","secondary"));
+ }
  app.innerHTML='<div class="auth-shell"><header class="auth-header">'+brand()+btn("Tema","theme","","ghost",document.body.classList.contains("light")?"moon":"sun")+'</header><main id="main" class="auth-main" tabindex="-1"><div class="auth-promo"><h1>Um lugar para <span>cuidar melhor.</span></h1><p>Organize a rotina do seu pet e tire dúvidas sobre alimentação, comportamento e cuidados do dia a dia.</p><img class="hero-art" src="/static/pet-companions.jpg" alt="Cachorro e gato descansando juntos no sofá" width="1160" height="773"></div><div class="auth-panel">'+body+'</div></main><footer class="auth-footer"><span>PetCare AI</span><span>Em caso de urgência, procure atendimento veterinário.</span></footer></div>';
- const f=$("#auth-form");if(f)f.addEventListener("submit",async e=>{e.preventDefault();const b=f.querySelector('[type=submit]');b.disabled=true;try{
-  const v=vals(f);if(mode==="register"){
-   const r=await api("/auth/register","POST",{...v,role:S.role});
-   S.loginEmail=v.email;S.auth="verify";renderAuth();
-   if(r.delivery==="failed") $("#auth-form .error").textContent="Conta criada. O e-mail falhou: use Reenviar código para tentar novamente.";
-   else toast(r.delivery==="terminal"?"Código gerado no terminal.":"Código enviado.");
-   $("#auth-form input[name=code]")?.focus();
+ if(mode==="choose")return;
+ bindAuthForm("#auth-form",async values=>{
+  S.loginEmail=values.email;
+  const result=isRegistration
+   ?await api("/auth/register","POST",{...values,role:S.role})
+   :await api("/auth/login","POST",values);
+  if(result.mfa_required){
+   S.otp=true;
+   renderAuth();
+   $("#auth-form input[name=password]").value=values.password;
+   $("#auth-form input[name=otp]").focus();
+   return;
   }
-  else if(mode==="verify"){await api("/auth/verify","POST",v);S.auth="login";renderAuth();toast("E-mail confirmado. Entre na sua conta.")}
-  else if(mode==="forgot"){const r=await api("/auth/password/forgot","POST",v);S.loginEmail=v.email;S.auth="reset";renderAuth();toast(r.message||"Se o e-mail estiver cadastrado, você receberá um código.");$("#auth-form input[name=code]")?.focus()}
-  else if(mode==="reset"){const r=await api("/auth/password/reset","POST",v);S.loginEmail=v.email;S.auth="login";S.otp=false;renderAuth();toast(r.message||"Senha alterada. Entre com a nova senha.");$("#auth-form input[name=password]")?.focus()}
-  else if(mode==="resend"){const r=await api("/auth/verification/resend","POST",v);S.loginEmail=v.email;S.auth="verify";renderAuth();toast(r.message||"Se o e-mail estiver pendente de confirmação, enviaremos um código.");$("#auth-form input[name=code]")?.focus()}
-  else {S.loginEmail=v.email;const r=await api("/auth/login","POST",v);if(r.mfa_required){S.otp=true;renderAuth();toast("Informe o código de autenticação.")}else{setUser(r);await refresh(true)}}
- }catch(e){errForm(f,e)}finally{b.disabled=false}});
+  setUser(result);
+  await refresh(true);
+  $("#main")?.focus();
+ });
 }
 function renderGate(){
- const u=S.user;let content;
- if(!u.verified){content='<h2>Confirme seu e-mail</h2><p>O acesso está bloqueado até a verificação.</p>'}
+ const u=S.user;
+ const needsProfile=u.role==="vet"&&u.status==="pending"&&!u.clinic_id;
+ let content;
+ if(needsProfile){
+  const states="AC AL AP AM BA CE DF ES GO MA MT MS MG PA PB PR PE PI RJ RN RS RO RR SC SP SE TO".split(" ");
+  content='<h2>Complete seu perfil profissional</h2><p>Informe seu registro e o estabelecimento para solicitar acesso ao portal clínico.</p>'+
+   '<form id="professional-profile-form" class="form"><div class="two">'+
+   field("CRMV","crm","text","",{required:true,max:40})+
+   field("UF","uf","select","",{required:true,options:[["","Selecione a UF"],...states.map(state=>[state,state])]})+'</div>'+
+   field("Empresa / estabelecimento","company","text","",{required:true,max:120,autocomplete:"organization"})+
+   field("CNPJ (opcional)","cnpj","text","",{max:25})+
+   authError+'<button type="submit" class="primary">Enviar para análise</button></form>';
+ }
  else if(u.status!=="active"){content='<div class="eyebrow">VERIFICAÇÃO PROFISSIONAL</div><h2>Cadastro em análise</h2><p>Empresa: '+esc(u.clinic_name||"—")+' · CRMV '+esc(u.crm)+' / '+esc(u.uf)+'.</p><div class="note">A equipe responsável precisa conferir o registro e o vínculo. Nenhum dado clínico está disponível nesta etapa.</div>'+btn("Atualizar status","gate-refresh","","primary","refresh")}
  else{content='<div class="eyebrow">SEGURANÇA DA CONTA</div><h2>Ative a autenticação em dois fatores</h2><p>Adicione a chave no aplicativo autenticador e confirme o código de 6 dígitos.</p>'+btn("Gerar chave","mfa-setup","","primary","shield")}
- app.innerHTML='<div class="auth-shell"><header class="auth-header">'+brand()+btn("Sair","logout","","ghost","logout")+'</header><main id="main" class="auth-panel">'+content+'</main></div>'
+ app.innerHTML='<div class="auth-shell"><header class="auth-header">'+brand()+btn("Sair","logout","","ghost","logout")+'</header><main id="main" class="auth-panel" tabindex="-1">'+content+'</main></div>';
+ if(needsProfile)bindAuthForm("#professional-profile-form",async values=>{
+  setUser(await api("/auth/professional-profile","POST",values));
+  await refresh(true);
+  $("#main")?.focus();
+ });
 }
 const tutorNav=[["home","Início","home"],["pets","Meus pets","pets"],["agenda","Agenda","cal"],["assistant","Assistente IA","ai"]];
 const proNav=[["home","Hoje","home"],["patients","Pacientes","pets"],["agenda","Agenda","cal"],["review","Revisão IA","ai"]];
@@ -308,12 +341,12 @@ function patientCards(){const f=S.search.trim().toLowerCase();const p=(S.patient
 function encRow(e){return '<div class="list-item"><span class="mini-icon">'+icon("note")+'</span><div class="grow"><h3>'+esc(dt(e.occurred_on))+' · '+esc(e.status==="final"?"Atendimento":"Rascunho")+'</h3><p>'+esc(e.complaint||"Relato ainda não informado")+'</p><p>'+esc(e.author_name||"")+'</p></div>'+badge(e.status==="final"?"Finalizado":"Rascunho",e.status==="final"?"ok":"ai")+btn("Abrir","open-enc",e.id,"secondary small","arrow")+'</div>'}
 function renderAdmin(){
  const x=S.admin||[],m=S.metrics||[];
- shell(S.page==="metrics"?header("Observabilidade","Métricas locais, sem conteúdo de prontuário.")+'<section class="card"><div class="note">Langfuse '+(S.config.langfuse_configured?"configurado. Verifique exportação no painel remoto.":"não configurado. Métricas locais ativas.")+'</div>'+section("Últimas chamadas",btn("Atualizar","reload","","secondary small","refresh"))+(m.length?'<div class="status-table">'+m.map(r=>'<div class="metric-row"><span><b>'+esc(r.feature)+'</b><br>'+esc(r.mode)+'</span><span>'+esc(r.status)+'</span><span>'+esc(r.latency_ms)+' ms</span><span>'+esc(r.remote_status)+'<br>'+esc(dt(r.created_at))+'</span></div>').join("")+'</div>':empty("Sem chamadas","Explore o assistente ou revise um prontuário."))+'</section>':header("Verificação profissional","Confirme registro e empresa antes de liberar o acesso.")+'<section class="card"><div class="notice">Consulte o CRMV e o estabelecimento em fontes oficiais. Aprovar somente após verificação manual. '+(S.user.demo?"Aqui os dados são fictícios.":"")+'</div>'+(x.length?'<div class="list">'+x.map(v=>'<div class="list-item"><div class="grow"><h3>'+esc(v.name)+'</h3><p>'+esc(v.email)+'</p><p>CRMV '+esc(v.crm)+'/'+esc(v.uf)+' · '+esc(v.company)+'</p><p>'+esc(v.cnpj||"CNPJ não informado")+' · '+(v.verified?"E-mail confirmado":"E-mail pendente")+'</p></div>'+badge(v.status==="active"?"Verificado":v.status==="pending"?"Pendente":v.status,v.status==="active"?"ok":"")+'<div class="button-row">'+(v.status==="pending"&&v.verified?btn("Aprovar","admin-approve",v.id,"primary small")+btn("Recusar","admin-reject",v.id,"ghost danger small"):v.status==="active"?btn("Suspender","admin-suspend",v.id,"ghost danger small"):"")+'</div></div>').join("")+'</div>':empty("Nenhuma solicitação","Os cadastros profissionais aparecem aqui."))+'</section>')
+ shell(S.page==="metrics"?header("Observabilidade","Métricas locais, sem conteúdo de prontuário.")+'<section class="card"><div class="note">Langfuse '+(S.config.langfuse_configured?"configurado. Verifique exportação no painel remoto.":"não configurado. Métricas locais ativas.")+'</div>'+section("Últimas chamadas",btn("Atualizar","reload","","secondary small","refresh"))+(m.length?'<div class="status-table">'+m.map(r=>'<div class="metric-row"><span><b>'+esc(r.feature)+'</b><br>'+esc(r.mode)+'</span><span>'+esc(r.status)+'</span><span>'+esc(r.latency_ms)+' ms</span><span>'+esc(r.remote_status)+'<br>'+esc(dt(r.created_at))+'</span></div>').join("")+'</div>':empty("Sem chamadas","Explore o assistente ou revise um prontuário."))+'</section>':header("Verificação profissional","Confirme registro e empresa antes de liberar o acesso.")+'<section class="card"><div class="notice">Consulte o CRMV e o estabelecimento em fontes oficiais. Aprovar somente após verificação manual. '+(S.user.demo?"Aqui os dados são fictícios.":"")+'</div>'+(x.length?'<div class="list">'+x.map(v=>'<div class="list-item"><div class="grow"><h3>'+esc(v.name)+'</h3><p>'+esc(v.email)+'</p><p>CRMV '+esc(v.crm)+'/'+esc(v.uf)+' · '+esc(v.company)+'</p><p>'+esc(v.cnpj||"CNPJ não informado")+'</p></div>'+badge(v.status==="active"?"Verificado":v.status==="pending"?"Pendente":v.status,v.status==="active"?"ok":"")+'<div class="button-row">'+(v.status==="pending"?btn("Aprovar","admin-approve",v.id,"primary small")+btn("Recusar","admin-reject",v.id,"ghost danger small"):v.status==="active"?btn("Suspender","admin-suspend",v.id,"ghost danger small"):"")+'</div></div>').join("")+'</div>':empty("Nenhuma solicitação","Os cadastros profissionais aparecem aqui."))+'</section>')
 }
 async function refresh(reset=false){
  try{
   const r=await api("/me");S.user=r.user;S.csrf=r.csrf;S.mfa=r.mfa_ok;
-  if(!S.user.verified||S.user.status!=="active"||(["vet","admin"].includes(S.user.role)&&!S.user.demo&&(!S.user.mfa_enabled||!S.mfa))){renderGate();return}
+  if(S.user.status!=="active"||(["vet","admin"].includes(S.user.role)&&!S.user.demo&&(!S.user.mfa_enabled||!S.mfa))){renderGate();return}
   if(S.user.role==="tutor"){
    S.pets=await api("/tutor/pets");if(!S.pets.some(p=>p.id===S.selected))selectTutorPet(S.pets[0]?.id||null);
    const petId=S.selected;
