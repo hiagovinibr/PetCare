@@ -12,7 +12,7 @@ O cookie `petcare_session` é HttpOnly, usa SameSite Strict, dura até um dia e 
 | --- | --- | --- |
 | Cadastro | `POST /api/auth/register` | Recebe nome, e-mail, senha e o perfil escolhido. Cria a conta e a sessão, retorna `201` e entrega os dados da sessão ao cliente. Tutores começam ativos e veterinários começam pendentes. |
 | Dados profissionais | `POST /api/auth/professional-profile` | A sessão do veterinário pendente envia CRMV, UF, estabelecimento e CNPJ opcional para abrir a solicitação de análise. |
-| Sessão e MFA | `POST /api/auth/login`, `GET /api/me`, `POST /api/auth/logout`, `POST /api/auth/mfa/setup`, `POST /api/auth/mfa/enable` | O login devolve a sessão e o CSRF ou pede o código TOTP. A ativação de MFA revoga as outras sessões da conta. |
+| Sessão e MFA | `POST /api/auth/login`, `GET /api/me`, `POST /api/auth/logout`, `POST /api/auth/mfa/setup`, `POST /api/auth/mfa/enable` | O login devolve a sessão e o CSRF ou pede o código TOTP. A configuração exige a senha atual. A ativação de MFA revoga as outras sessões da conta. |
 | Verificação profissional | `GET /api/admin/requests`, `POST /api/admin/requests/{user_id}` | O gestor revisa o profissional e vincula a conta aprovada a uma clínica verificada. |
 
 ## Modelo de dados e armazenamento
