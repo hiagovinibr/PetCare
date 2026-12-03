@@ -3,5 +3,6 @@ uvicorn==0.52.1
 httpx==0.28.1
 pydantic==2.13.4
 psycopg[binary]>=3.2.6,<4
+Pillow==13.0.0
 # Windows may require timezone database for America/Recife.
 tzdata>=2025.2

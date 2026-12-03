@@ -1,6 +1,7 @@
 """Browser E2E: run a fresh synthetic server first; uses installed Chromium."""
-import os
+import io, os, random
 from pathlib import Path
+from PIL import Image
 from playwright.sync_api import sync_playwright, expect
 ROOT=Path(__file__).resolve().parents[1]
 URL=os.getenv("PETCARE_TEST_URL","http://127.0.0.1:8765")
@@ -18,6 +19,22 @@ with sync_playwright() as p:
     page.get_by_role("button",name="Testar tutor").click()
     expect(page.get_by_role("heading",name="Oi, Marina! Cuidados de Thor.")).to_be_visible()
     page.screenshot(path=str(S/"02-tutor.png"),full_page=True)
+    page.get_by_role("button",name="Minha conta").click()
+    expect(page.get_by_role("heading",name="Minha conta")).to_be_visible()
+    expect(page.get_by_role("button",name="Minha conta")).to_have_attribute("aria-current","page")
+    expect(page.get_by_text("tutor@demo.invalid")).to_be_visible()
+    page.screenshot(path=str(S/"13-conta-tutor.png"),full_page=True)
+    def fail_logout(route):
+        route.fulfill(status=503, json={"detail":"Falha simulada."})
+    page.route("**/api/auth/logout", fail_logout)
+    with page.expect_response("**/api/auth/logout") as logout_failure:
+        page.get_by_role("button",name="Sair da conta").click()
+    assert logout_failure.value.status == 503
+    http.remove((logout_failure.value.status, logout_failure.value.url))
+    expect(page.get_by_text("Não foi possível sair da conta. Tente novamente.")).to_be_visible()
+    expect(page.get_by_role("heading",name="Minha conta")).to_be_visible()
+    page.unroute("**/api/auth/logout", fail_logout)
+    page.get_by_role("button",name="Início",exact=True).click()
     page.get_by_role("button",name="Registrar cuidado").click()
     expect(page.get_by_role("dialog")).to_be_visible()
     page.locator("#modal-form select[name=type]").select_option("Escovação")
@@ -30,6 +47,31 @@ with sync_playwright() as p:
     page.locator("#modal-form select[name=sex]").select_option("Fêmea")
     page.locator("#modal-form button[type=submit]").click()
     expect(page.get_by_role("heading",name="Oi, Marina! Cuide da Mel.")).to_be_visible()
+    page.get_by_role("button",name="Meus pets",exact=True).click()
+    mel = page.locator(".pet-card").filter(has=page.get_by_role("heading",name="Mel",exact=True))
+    mel.get_by_role("button",name="Abrir perfil").click()
+    original = Image.new("RGB", (40, 30), (128, 100, 230))
+    large = Image.frombytes("RGB", (1200, 850), random.Random(10).randbytes(1200 * 850 * 3))
+    for action, photo, expected_width in [("Adicionar foto", original, 40), ("Trocar foto", large, 1024)]:
+        buffer = io.BytesIO()
+        with photo:
+            photo.save(buffer, format="PNG")
+        if action == "Trocar foto":
+            assert buffer.tell() > 2 * 1024 * 1024
+        page.get_by_role("button",name=action,exact=True).click()
+        page.get_by_label("Selecione uma foto").set_input_files({"name":"mel.png","mimeType":"image/png","buffer":buffer.getvalue()})
+        page.get_by_role("button",name="Salvar foto").click()
+        expect(page.get_by_role("dialog")).not_to_be_visible()
+        page.wait_for_function("width => document.querySelector('.pet-photo img')?.naturalWidth === width", arg=expected_width)
+    page.screenshot(path=str(S/"14-perfil-pet-com-foto.png"),full_page=True)
+    page.reload()
+    page.get_by_role("button",name="Meus pets",exact=True).click()
+    page.wait_for_function("() => [...document.querySelectorAll('.pet-card .pet-photo img')].some(img => img.naturalWidth === 1024)")
+    mel.get_by_role("button",name="Abrir perfil").click()
+    page.get_by_role("button",name="Remover foto").click()
+    page.get_by_role("dialog").get_by_role("button",name="Remover foto").click()
+    expect(page.get_by_role("button",name="Adicionar foto")).to_be_visible()
+    expect(page.locator(".pet-photo img")).to_have_count(0)
     navigation = page.get_by_role("navigation",name="Navegação principal").element_handle()
     page.get_by_role("button",name="Assistente IA",exact=True).click()
     expect(page.get_by_role("heading",name="Assistente IA")).to_be_visible()
@@ -117,6 +159,14 @@ with sync_playwright() as p:
     expect(m.get_by_role("heading",name="Oi, Marina! Cuidados de Thor.")).to_be_visible()
     m.screenshot(path=str(S/"07-mobile.png"),full_page=True)
     assert m.evaluate("document.documentElement.scrollWidth <= window.innerWidth"),"Horizontal overflow on mobile"
+    nav = m.get_by_role("navigation",name="Navegação principal")
+    for button in nav.get_by_role("button").all():
+        assert button.bounding_box()["height"] >= 44,"Mobile navigation target too small"
+        assert button.locator(".icon").bounding_box()["width"] >= 24,"Mobile navigation icon too small"
+    m.get_by_role("button",name="Minha conta").click()
+    expect(m.get_by_role("heading",name="Minha conta")).to_be_visible()
+    assert m.evaluate("document.documentElement.scrollWidth <= window.innerWidth"),"Account overflow"
+    m.screenshot(path=str(S/"15-conta-tutor-mobile.png"),full_page=True)
     m.get_by_role("button",name="Agenda",exact=True).click()
     expect(m.get_by_role("heading",name="Agenda")).to_be_visible()
     assert m.evaluate("document.documentElement.scrollWidth <= window.innerWidth"),"Agenda overflow"
@@ -127,5 +177,5 @@ with sync_playwright() as p:
     assert m.evaluate("document.querySelector('#chat-message').getBoundingClientRect().bottom < document.querySelector('.nav').getBoundingClientRect().top"),"Message input is hidden by mobile navigation"
     assert not errors,errors
     assert not http,http
-    print("Browser: login, perguntas com fontes, rotina por chat, registro, histórico, perfil vet, revisão, observabilidade e mobile — OK.")
+    print("Browser: login, conta do tutor, fotos, perguntas com fontes, rotina, perfil vet, revisão, observabilidade e mobile — OK.")
     browser.close()

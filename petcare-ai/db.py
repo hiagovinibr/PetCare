@@ -186,11 +186,17 @@ CREATE TABLE IF NOT EXISTS request_limits(
 CREATE INDEX IF NOT EXISTS request_limits_expiry ON request_limits(expires);
 """
 
+SCHEMA_V3 = """
+CREATE TABLE IF NOT EXISTS pet_photos(
+ pet_id TEXT PRIMARY KEY REFERENCES pets(id) ON DELETE CASCADE, image BLOB NOT NULL
+);
+"""
+
 
 def _install_schema(con, postgres):
     con.execute("CREATE TABLE IF NOT EXISTS schema_migrations (version INTEGER PRIMARY KEY)")
     existing = {entry["version"] for entry in rows(con, "SELECT version FROM schema_migrations")}
-    for version, schema in enumerate((SCHEMA_V1, SCHEMA_V2), start=1):
+    for version, schema in enumerate((SCHEMA_V1, SCHEMA_V2, SCHEMA_V3), start=1):
         if version in existing:
             continue
         if postgres:
@@ -218,7 +224,7 @@ def init():
         con.execute("PRAGMA journal_mode=WAL")
     with db(write=True) as con:
         _install_schema(con, postgres=False)
-        con.execute("PRAGMA user_version=2")
+        con.execute("PRAGMA user_version=3")
     try: DB.chmod(0o600)
     except OSError: pass
 def audit(con,user,action,kind,id):
@@ -234,7 +240,7 @@ class SQLiteImportError(Exception):
 
 # Foreign key dependencies come first. Sessions, resets and rate limits start fresh.
 IMPORT_TABLES = (
-    "clinics", "users", "verifications", "pets", "grants", "care_events",
+    "clinics", "users", "verifications", "pets", "pet_photos", "grants", "care_events",
     "tasks", "appointments", "encounters", "amendments", "prevention",
     "treatments", "documents", "copy_requests", "suggestions", "audit", "ai_metrics",
 )
@@ -272,12 +278,17 @@ def import_sqlite(source):
 
         imported = {}
         for table in IMPORT_TABLES:
+            if table == "pet_photos" and not old.execute(
+                "SELECT 1 FROM sqlite_master WHERE type='table' AND name='pet_photos'"
+            ).fetchone():
+                imported[table] = 0
+                continue
             source_rows = old.execute(f"SELECT * FROM {table}")
             # These identifiers come from the old schema and are quoted separately from values.
             columns = ", ".join('"' + column[0].replace('"', '""') + '"' for column in source_rows.description)
             placeholders = ", ".join("?" for _ in source_rows.description)
             statement = f"INSERT INTO {table} ({columns}) VALUES ({placeholders})"
-            batch_size = 10 if table == "documents" else 500
+            batch_size = 10 if table in ("documents", "pet_photos") else 500
             count = 0
             while batch := source_rows.fetchmany(batch_size):
                 new.executemany(statement, batch)

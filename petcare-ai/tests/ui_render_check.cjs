@@ -3,7 +3,7 @@ const vm=require("node:vm"), fs=require("node:fs"), assert=require("node:assert/
 const {execFileSync}=require("node:child_process");
 const fixture=JSON.parse(execFileSync(process.env.PYTHON||"python",["tests/ui_fixtures.py"],{encoding:"utf8"}));
 const nodes=new Map();
-function node(){return {innerHTML:"",textContent:"",events:{},addEventListener(name,handler){this.events[name]=handler},querySelector(){return this.submitButton??={}},focus(){},classList:{contains(){return false},add(){},toggle(){}},scrollHeight:0};}
+function node(){return {innerHTML:"",textContent:"",dataset:{},events:{},addEventListener(name,handler){this.events[name]=handler},querySelector(){return this.submitButton??={}},setAttribute(){},focus(){},classList:{contains(){return false},add(){},toggle(){}},scrollHeight:0};}
 const document={querySelector(s){if(!nodes.has(s))nodes.set(s,node());return nodes.get(s)},body:node(),addEventListener(){}};
 class MockFormData{constructor(form){this.form=form}entries(){return Object.entries(this.form.fields)}}
 const ctx=vm.createContext({document,localStorage:{getItem(){return null}},fetch:async()=>({ok:false,json:async()=>({detail:"offline"})}),FormData:MockFormData,window:{scrollTo(){}},URL,setTimeout,clearTimeout,console});

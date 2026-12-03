@@ -35,7 +35,9 @@ const I={
  note:'<rect x="5" y="3" width="14" height="18" rx="2"/><path d="M8 8h8m-8 4h8m-8 4h5"/>', shield:'<path d="m12 3 8 3v6c0 4-4 7-8 9-4-2-8-5-8-9V6z"/><path d="m8 12 3 3 5-5"/>',
  user:'<circle cx="12" cy="8" r="4"/><path d="M4 21v-2a8 8 0 0 1 16 0v2"/>', send:'<path d="m21 3-7 18-4-8-8-4 19-6ZM10 13 21 3"/>', sun:'<circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M2 12h2m16 0h2M5 5l2 2m10 10 2 2M5 19l2-2M17 7l2-2"/>',
  moon:'<path d="M20 15.5A8.2 8.2 0 0 1 8.5 4 9 9 0 1 0 20 15.5Z"/>', logout:'<path d="M10 17l5-5-5-5m5 5H3M14 3h6v18h-6"/>', search:'<circle cx="11" cy="11" r="7"/><path d="m16 16 5 5"/>', file:'<path d="M6 3h8l4 4v14H6zM14 3v5h5M9 13h6m-6 4h6"/>', link:'<path d="m10 13 4-4M9 15l-2 2a4 4 0 1 1-6-6l4-4a4 4 0 0 1 6 0m4 2 2-2a4 4 0 0 1 6 6l-4 4a4 4 0 0 1-6 0"/>',
- warn:'<path d="m12 3 10 18H2zM12 9v4m0 4h.01"/>', edit:'<path d="m4 16-1 5 5-1L20 8l-4-4zM13 7l4 4"/>', refresh:'<path d="M20 9a8 8 0 0 0-14-3L3 9m0-6v6h6m-5 6a8 8 0 0 0 14 3l3-3m0 6v-6h-6"/>'
+ warn:'<path d="m12 3 10 18H2zM12 9v4m0 4h.01"/>', edit:'<path d="m4 16-1 5 5-1L20 8l-4-4zM13 7l4 4"/>', refresh:'<path d="M20 9a8 8 0 0 0-14-3L3 9m0-6v6h6m-5 6a8 8 0 0 0 14 3l3-3m0 6v-6h-6"/>',
+ camera:'<path d="M8 6l2-3h4l2 3h4a2 2 0 0 1 2 2v11a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2z"/><circle cx="12" cy="13" r="4"/>',
+ trash:'<path d="M4 7h16M9 7V4h6v3m3 0-1 13H7L6 7m4 4v5m4-5v5"/>'
 };
 const icon=(name)=>'<svg class="icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">'+(I[name]||I.pets)+'</svg>';
 const btn=(label,act,id="",cls="secondary",ic="")=>'<button type="button" class="'+cls+'" data-act="'+esc(act)+'" data-id="'+esc(id)+'">'+(ic?icon(ic):"")+esc(label)+'</button>';
@@ -47,6 +49,20 @@ const days=s=>!s?"Sem registro":diff(nowDate(),s)===0?"Hoje":Math.max(0,diff(now
 const kinds=()=>K.map(v=>[v,v]);
 const initials=s=>String(s||"P").split(" ").filter(Boolean).slice(0,2).map(x=>x[0]).join("").toUpperCase();
 const petIcon=p=>icon(p?.species==="Gato"?"cat":"dog");
+const photoPath=id=>"/tutor/pets/"+encodeURIComponent(id)+"/photo";
+const petPortrait=p=>petIcon(p)+(p.has_photo?'<img src="/api'+photoPath(p.id)+'" alt="" decoding="async">':"");
+const welcomeArt='/static/petcare-hero.webp';
+let preferredTheme;
+try{preferredTheme=localStorage.getItem("petcare-theme")}catch(e){}
+function setPortal(portal){
+ const previous=document.body.dataset.portal;
+ const light=preferredTheme==="light"||(!preferredTheme&&["vet","admin"].includes(portal));
+ document.body.dataset.portal=portal;
+ if(previous!==portal||document.body.classList.contains("light")!==light){
+  document.body.classList.toggle("light",light);
+  $("meta[name=theme-color]")?.setAttribute("content",light?"#f6f5f9":"#111018");
+ }
+}
 function petSex(pet){
  const value=String(pet?.sex??"").trim().normalize("NFD").replace(/\p{Diacritic}/gu,"").toLowerCase();
  return value==="femea"?"Fêmea":value==="macho"?"Macho":"";
@@ -67,14 +83,18 @@ function suggestedTopics(scope,pet){
   ["pets","Ambiente","Que brincadeiras posso fazer com "+animal+"?"]
  ];
 }
-const brand=()=>'<span class="brand"><img src="/static/favicon.svg" alt="">PetCare'+(S.user?.role==="vet"?'<b>PRO</b>':'<b>AI</b>')+'</span>';
+const brand=()=>{
+ const portal=document.body.dataset.portal;
+ const emblem=portal==="tutor"||portal==="public"?'<span class="brand-emblem">'+icon("pets")+'</span>':'<img src="/static/favicon.svg" alt="">';
+ return '<span class="brand">'+emblem+'PetCare'+(S.user?.role==="vet"?'<b>PRO</b>':'<b>AI</b>')+'</span>';
+};
 let toastTimer;
 function toast(msg){clearTimeout(toastTimer);const el=$("#toast");el.textContent=msg;el.className="toast-visible";toastTimer=setTimeout(()=>el.className="",4600)}
 async function api(path,method="GET",data){
  const headers={Accept:"application/json"};if(method!=="GET"){headers["Content-Type"]="application/json";if(S.csrf)headers["X-CSRF-Token"]=S.csrf}
  const res=await fetch("/api"+path,{method,headers,credentials:"same-origin",...(method!=="GET"?{body:JSON.stringify(data??{})}:{})});
  let result;try{result=await res.json()}catch(e){result={detail:"Resposta inválida do servidor."}}
- if(!res.ok){const d=result.detail;throw new Error(Array.isArray(d)?d.map(x=>String(x.loc?.slice(-1)[0]||"campo")+": "+x.msg).join("; "):d||"Não foi possível concluir.")}
+ if(!res.ok){const d=result.detail;throw Object.assign(new Error(Array.isArray(d)?d.map(x=>String(x.loc?.slice(-1)[0]||"campo")+": "+x.msg).join("; "):d||"Não foi possível concluir."),{status:res.status})}
  return result
 }
 function setUser(result){S.user=result.user;S.csrf=result.csrf;S.mfa=!!result.mfa_ok;S.page="home";S.selected=null;S.patient=null;S.detail=null;S.chat=[];S.chatScope="general";S.chatDrafts={general:"",routine:""};S.revision=null;S.search="";S.petOpen=false;S.sending=false;S.epoch=(S.epoch||0)+1}
@@ -121,6 +141,7 @@ function bindAuthForm(selector, submit){
  });
 }
 function renderAuth(){
+ setPortal("public");
  const mode=S.auth;
  const isRegistration=mode==="register";
  const roleLabel=S.role==="vet"?"veterinário":"tutor";
@@ -138,7 +159,7 @@ function renderAuth(){
    authError+'<button type="submit" class="primary">'+(isRegistration?"Criar conta":"Entrar")+'</button></form>'+
    (isRegistration?"":btn("Criar conta","auth-mode","register","secondary"));
  }
- app.innerHTML='<div class="auth-shell"><header class="auth-header">'+brand()+btn("Tema","theme","","ghost",document.body.classList.contains("light")?"moon":"sun")+'</header><main id="main" class="auth-main" tabindex="-1"><div class="auth-promo"><h1>Um lugar para <span>cuidar melhor.</span></h1><p>Organize a rotina do seu pet e tire dúvidas sobre alimentação, comportamento e cuidados do dia a dia.</p><img class="hero-art" src="/static/pet-companions.jpg" alt="Cachorro e gato descansando juntos no sofá" width="1160" height="773"></div><div class="auth-panel">'+body+'</div></main><footer class="auth-footer"><span>PetCare AI</span><span>Em caso de urgência, procure atendimento veterinário.</span></footer></div>';
+ app.innerHTML='<div class="auth-shell"><header class="auth-header">'+brand()+btn("Tema","theme","","ghost",document.body.classList.contains("light")?"moon":"sun")+'</header><main id="main" class="auth-main" tabindex="-1"><div class="auth-promo"><h1>Um lugar para <span>cuidar melhor.</span></h1><p>Organize a rotina do seu pet e tire dúvidas sobre alimentação, comportamento e cuidados do dia a dia.</p><img class="hero-art" src="'+welcomeArt+'" alt="" width="1200" height="800"></div><div class="auth-panel">'+body+'</div></main><footer class="auth-footer"><span>Em caso de urgência, procure atendimento veterinário.</span></footer></div>';
  if(mode==="choose")return;
  bindAuthForm("#auth-form",async values=>{
   S.loginEmail=values.email;
@@ -159,6 +180,7 @@ function renderAuth(){
 }
 function renderGate(){
  const u=S.user;
+ setPortal(u.role);
  const needsProfile=u.role==="vet"&&u.status==="pending"&&!u.clinic_id;
  let content;
  if(needsProfile){
@@ -184,6 +206,7 @@ const tutorNav=[["home","Início","home"],["pets","Meus pets","pets"],["agenda",
 const proNav=[["home","Hoje","home"],["patients","Pacientes","pets"],["agenda","Agenda","cal"],["review","Revisão IA","ai"]];
 const adminNav=[["home","Verificações","shield"],["metrics","Observabilidade","ai"]];
 function shell(content){
+ setPortal(S.user.role);
  const key=JSON.stringify([S.user.id,S.user.name,S.user.role,S.user.demo,S.user.clinic_name]);
  const demo=S.user.demo?'<div class="demo-strip"><span><b>Demonstração</b> · Dados fictícios</span>'+btn("Trocar perfil","switch-demo","","secondary small")+'</div>':"";
  const main=$("#main");
@@ -195,14 +218,21 @@ function shell(content){
     if(active)button.setAttribute("aria-current","page");
     else button.removeAttribute("aria-current");
    }
+   const accountButton=$(".account-trigger");
+   if(accountButton){
+    accountButton.classList.toggle("active",S.page==="account");
+    if(S.page==="account")accountButton.setAttribute("aria-current","page");
+    else accountButton.removeAttribute("aria-current");
+   }
    main.dataset.page=S.page;
   }
   main.innerHTML=demo+content;
   return;
  }
  const nav=S.user.role==="tutor"?tutorNav:S.user.role==="vet"?proNav:adminNav;
- const navHtml=nav.map(([id,label,ic])=>'<button data-act="nav" data-id="'+id+'" class="'+(S.page===id?"active":"")+'" '+(S.page===id?'aria-current="page"':"")+'>'+icon(ic)+esc(label)+'</button>').join("");
- app.innerHTML='<header class="topbar"><div class="top-inner">'+brand()+'<nav class="nav" aria-label="Navegação principal">'+navHtml+'</nav><div class="account"><button class="ghost" data-act="theme" aria-label="Alternar tema">'+icon(document.body.classList.contains("light")?"moon":"sun")+'</button><button class="avatar" data-act="account" aria-label="Minha conta">'+esc(initials(S.user.name))+'</button></div></div></header><main id="main" class="main" tabindex="-1" data-shell-key="'+esc(key)+'" data-page="'+esc(S.page)+'">'+demo+content+'</main><footer class="footer"><span>PetCare AI</span><span>'+(S.user.role==="vet"?esc(S.user.clinic_name):"Orientação geral para cuidados com cães e gatos")+'</span></footer>';
+ const navHtml=nav.map(([id,label,ic])=>'<button data-act="nav" data-id="'+id+'" class="'+(S.page===id?"active":"")+'" '+(S.page===id?'aria-current="page"':"")+'>'+icon(ic)+'<span>'+esc(label)+'</span></button>').join("");
+ const account=S.user.role==="tutor"?'<button class="account-trigger secondary'+(S.page==="account"?" active":"")+'" data-act="account" aria-label="Minha conta"'+(S.page==="account"?' aria-current="page"':'')+'>'+icon("user")+'<span>Minha conta</span></button>':'<button class="avatar" data-act="account" aria-label="Minha conta">'+esc(initials(S.user.name))+'</button>';
+ app.innerHTML='<header class="topbar"><div class="top-inner">'+brand()+'<nav class="nav" aria-label="Navegação principal">'+navHtml+'</nav><div class="account"><button class="ghost" data-act="theme" aria-label="Alternar tema">'+icon(document.body.classList.contains("light")?"moon":"sun")+'</button>'+account+'</div></div></header><main id="main" class="main" tabindex="-1" data-shell-key="'+esc(key)+'" data-page="'+esc(S.page)+'">'+demo+content+'</main><footer class="footer"><span>PetCare AI</span><span>'+(S.user.role==="vet"?esc(S.user.clinic_name):"Orientação geral para cuidados com cães e gatos")+'</span></footer>';
 }
 function petSelect(){return '<select class="select-pet" id="pet-select" aria-label="Selecionar pet">'+S.pets.map(p=>'<option value="'+esc(p.id)+'" '+(S.selected===p.id?"selected":"")+'>'+esc(p.name)+'</option>').join("")+'</select>'}
 function activePet(){return S.detail?.pet.id===S.selected?S.detail.pet:S.pets.find(p=>p.id===S.selected)}
@@ -216,12 +246,27 @@ function taskRow(t,actions=true){const done=t.status==="done";return '<div class
 function eventRow(e){const ic={"Banho":"bath","Consulta":"med","Água":"water","Alimentação":"food"}[e.type]||"note";return '<div class="list-item"><div class="mini-icon">'+icon(ic)+'</div><div class="grow"><h3>'+esc(e.type)+'</h3><p>'+esc(dt(e.occurred_on))+(e.notes?" · "+esc(e.notes):"")+'</p></div>'+badge(e.source==="ai"?"IA confirmada":"Manual",e.source==="ai"?"ai":"")+(e.source==="manual"?btn("Excluir","delete-event",e.id,"ghost danger small"):"")+'</div>'}
 function apptRow(a,pro=false){return '<div class="list-item"><div class="mini-icon">'+icon("cal")+'</div><div class="grow"><h3>'+esc(a.title)+(a.pet_name?" · "+esc(a.pet_name):"")+'</h3><p>'+esc(dt(a.scheduled_at))+(a.clinic_name?" · "+esc(a.clinic_name):"")+'</p></div>'+badge(a.status==="done"?"Realizado":a.status==="cancelled"?"Cancelado":"Agendado",a.status==="done"?"ok":"")+(a.status==="scheduled"&&(pro||!a.clinic_id)?'<div class="button-row">'+btn("Concluir",pro?"pro-appt-done":"appt-done",a.id,"secondary small")+btn("Cancelar",pro?"pro-appt-cancel":"appt-cancel",a.id,"ghost small")+'</div>':"")+'</div>'}
 function metric(ic,label,value,sub){return '<article class="metric"><span class="metric-icon">'+icon(ic)+'</span><div><div class="metric-label">'+esc(label)+'</div><div class="metric-value">'+esc(value)+'</div><div class="metric-sub">'+esc(sub)+'</div></div></article>'}
+function tutorHero(title,actions,pet=null){
+ const firstName=esc(S.user.name.split(" ")[0]);
+ return '<section class="hero"><div class="hero-copy">'+(pet?'<div class="between"><span class="eyebrow">Rotina do pet</span>'+petSelect()+'</div>':"")+
+  '<h1><span class="hero-greeting">Oi, '+firstName+'!</span> <span class="hero-title">'+esc(title)+'</span></h1>'+
+  '<div class="flex hero-actions">'+actions+'</div></div><div class="hero-image"><img src="'+welcomeArt+'" alt="" width="1200" height="800"></div></section>';
+}
+function tutorAccount(){
+ const u=S.user;
+ const security=u.mfa_enabled?badge("Dois fatores ativos","ok"):u.demo?'<p>Configuração disponível em uma conta pessoal.</p>':btn("Ativar autenticação em dois fatores","mfa-setup","","secondary","shield");
+ return '<div class="tutor-account">'+header("Minha conta","Dados do seu perfil e segurança.")+
+  '<section class="card"><div class="account-identity"><span class="profile-icon">'+icon("user")+'</span><div><h2>'+esc(u.name)+'</h2><p>Tutor</p></div></div>'+
+  '<dl class="account-fields"><div><dt>E-mail</dt><dd>'+esc(u.email)+'</dd></div></dl></section>'+
+  '<section class="card account-security"><div class="section-head"><h2>Segurança</h2>'+icon("shield")+'</div>'+security+'</section>'+
+  '<div class="button-row">'+btn("Sair da conta","logout","","secondary","logout")+'</div></div>';
+}
 function renderTutor(){
  let content="";
  const d=S.detail,p=activePet();
+ if(S.page==="account"){shell(tutorAccount());return}
  if(!p&&!['pets','assistant'].includes(S.page)){
-  shell(header("Seu primeiro pet","Adicione um perfil para acompanhar os cuidados e a agenda.")+
-   '<div class="grid-main">'+empty("Nenhum pet cadastrado","Cadastre um cão ou gato para começar.",btn("Cadastrar pet","pet-new","","primary","plus"))+assistantCard()+'</div>');return
+  shell(tutorHero("Seu primeiro pet",btn("Cadastrar pet","pet-new","","primary","plus")+btn("Perguntar à IA","ask-general","","secondary","ai")));return
  }
  if(p&&d?.pet.id!==p.id&&S.page!=="assistant"&&(S.page!=="pets"||S.petOpen)){
   shell('<p class="chat-loading" role="status"><span class="spinner" aria-hidden="true"></span>Carregando os cuidados…</p>');return;
@@ -231,7 +276,7 @@ function renderTutor(){
    const todays=d.tasks.filter(x=>x.due_on<=d.today&&x.status!=="cancelled");const done=todays.filter(x=>x.status==="done").length;
    const sex=petSex(p);
    const careLabel=sex==="Fêmea"?"Cuide da":sex==="Macho"?"Cuide do":"Cuidados de";
-   content='<section class="hero"><div class="hero-copy"><div class="between"><span class="eyebrow">Rotina do pet</span>'+petSelect()+'</div><h1>Oi, '+esc(S.user.name.split(" ")[0])+'!<br>'+careLabel+' '+esc(p.name)+'.</h1><div class="flex">'+btn("Registrar cuidado","event-new","","primary","plus")+btn("Perguntar à IA","ask-general","","secondary","ai")+'</div></div><div class="hero-image"><img src="/static/pet-companions.jpg" alt="" width="1160" height="773"></div></section>'+
+   content=tutorHero(careLabel+' '+p.name+'.',btn("Registrar cuidado","event-new","","primary","plus")+btn("Perguntar à IA","ask-general","","secondary","ai"),p)+
    '<div class="metrics">'+metric("bath","Último banho",days(bath?.occurred_on),bath?dt(bath.occurred_on):"Registre quando acontecer")+metric("med","Última consulta",days(last),last?dt(last):"Registre quando acontecer")+metric("cal","Próximo cuidado",upcoming?short(upcoming.date):"Sem prazo",upcoming?upcoming.title:"Adicione um lembrete")+'</div>'+
    '<div class="grid-main"><section class="card">'+section("Hoje",btn("Ver agenda","nav","agenda","ghost small","arrow"))+
    '<div class="between"><span class="muted">'+done+' de '+todays.length+' cuidados concluídos</span>'+badge(todays.length&&done===todays.length?"Tudo feito!":"Rotina","ok")+'</div><progress class="routine-progress full" max="'+Math.max(todays.length,1)+'" value="'+done+'" aria-label="Progresso da rotina"></progress>'+
@@ -239,10 +284,10 @@ function renderTutor(){
  }
  else if(S.page==="pets"&&!S.petOpen){
    content=header("Meus pets","Todos os seus companheiros em um só lugar.",btn("Cadastrar pet","pet-new","","primary","plus"))+
-   (S.pets.length?'<div class="grid-3">'+S.pets.map(p=>'<article class="card pet-card"><div class="pet-card-heading"><div class="pet-avatar '+(p.species==="Gato"?"cat":"dog")+'">'+petIcon(p)+'</div><div><h2>'+esc(p.name)+'</h2><p>'+esc(petSpecies(p))+(p.breed?" · "+esc(p.breed):"")+'</p></div></div><div class="pet-card-meta"><span class="muted">'+esc(p.weight?p.weight+" kg":"Peso não registrado")+'</span>'+(petSex(p)?badge(petSex(p)):"")+'</div>'+btn("Abrir perfil","open-pet",p.id,"secondary","arrow")+'</article>').join("")+'</div>':empty("Nenhum pet cadastrado","Crie o primeiro perfil.",btn("Cadastrar pet","pet-new","","primary","plus")));
+   (S.pets.length?'<div class="grid-3">'+S.pets.map(p=>'<article class="card pet-card"><div class="pet-card-heading"><div class="pet-avatar pet-photo '+(p.species==="Gato"?"cat":"dog")+'">'+petPortrait(p)+'</div><div><h2>'+esc(p.name)+'</h2><p>'+esc(petSpecies(p))+(p.breed?" · "+esc(p.breed):"")+'</p></div></div><div class="pet-card-meta"><span class="muted">'+esc(p.weight?p.weight+" kg":"Peso não registrado")+'</span>'+(petSex(p)?badge(petSex(p)):"")+'</div>'+btn("Abrir perfil","open-pet",p.id,"secondary","arrow")+'</article>').join("")+'</div>':empty("Nenhum pet cadastrado","Crie o primeiro perfil.",btn("Cadastrar pet","pet-new","","primary","plus")));
  }
  else if(S.page==="pets"&&S.petOpen&&p){
-   content=btn("Meus pets","close-pet","","ghost back","back")+'<div class="page-head"><div class="profile-top"><span class="profile-icon">'+petIcon(p)+'</span><div><h1>'+esc(p.name)+'</h1><p>'+esc(petSpecies(p))+(p.breed?" · "+esc(p.breed):"")+(p.weight?" · "+esc(p.weight)+" kg":"")+'</p></div></div>'+btn("Editar perfil","pet-edit","","secondary","edit")+'</div><div class="tabs">'+[["routine","Rotina"],["history","Histórico"],["clinic","Orientações da clínica"]].map(([k,l])=>'<button class="'+(S.petTab===k?"active":"")+'" data-act="pet-tab" data-id="'+k+'">'+l+'</button>').join("")+'</div>';
+   content=btn("Meus pets","close-pet","","ghost back","back")+'<div class="page-head pet-profile-head"><div class="profile-top"><span class="profile-icon pet-photo">'+petPortrait(p)+'</span><div><h1>'+esc(p.name)+'</h1><p>'+esc(petSpecies(p))+(p.breed?" · "+esc(p.breed):"")+(p.weight?" · "+esc(p.weight)+" kg":"")+'</p></div></div><div class="button-row pet-photo-actions">'+btn(p.has_photo?"Trocar foto":"Adicionar foto","pet-photo-edit",p.id,"primary","camera")+btn("Editar perfil","pet-edit","","secondary","edit")+(p.has_photo?btn("Remover foto","pet-photo-remove",p.id,"ghost danger","trash"):"")+'</div></div><div class="tabs">'+[["routine","Rotina"],["history","Histórico"],["clinic","Orientações da clínica"]].map(([k,l])=>'<button class="'+(S.petTab===k?"active":"")+'" data-act="pet-tab" data-id="'+k+'">'+l+'</button>').join("")+'</div>';
    if(S.petTab==="routine"){content+='<div class="grid-main"><section class="card">'+section("Cuidados",btn("Registrar","event-new","","primary small","plus"))+(d.tasks.length?'<div class="list">'+d.tasks.filter(x=>x.status!=="cancelled").slice(0,8).map(x=>taskRow(x)).join("")+'</div>':empty("Sem tarefas","Crie na agenda."))+'</section><section class="card"><h2>Perfil</h2><div class="list"><div class="list-item"><div class="grow"><h3>Sexo</h3><p>'+esc(petSex(p)||"Não informado")+'</p></div></div><div class="list-item"><div class="grow"><h3>Nascimento</h3><p>'+esc(dt(p.birthdate))+'</p></div></div><div class="list-item"><div class="grow"><h3>Observações</h3><p>'+esc(p.notes||"Nenhuma observação")+'</p></div></div></div></section></div>'}
    if(S.petTab==="history"){content+='<section class="card">'+section("Histórico de cuidados",btn("Novo registro","event-new","","primary small","plus"))+(d.events.length?'<div class="list">'+d.events.map(eventRow).join("")+'</div>':empty("Ainda sem registros","Registre o primeiro cuidado."))+'</section>'}
    if(S.petTab==="clinic"){content+='<div class="stack gap24"><section class="card">'+section("Clínicas vinculadas",btn("Compartilhar","share-new","","primary small","link"))+(d.grants.length?'<div class="list">'+d.grants.map(g=>'<div class="list-item"><div class="mini-icon">'+icon("shield")+'</div><div class="grow"><h3>'+esc(g.clinic_name)+'</h3><p>'+esc(g.scope==="routine"?"Perfil e rotina":"Somente perfil")+' · Até '+esc(dt(g.expires_at))+'</p></div>'+btn("Revogar","grant-revoke",g.id,"ghost danger small")+'</div>').join("")+'</div>':empty("Sem vínculo ativo","Compartilhe o perfil apenas com uma clínica verificada."))+'</section>'+
@@ -431,8 +476,9 @@ async function action(act,id){
  switch(act){
   case "theme":{
    const isLight=document.body.classList.toggle("light");
-   try{localStorage.setItem("petcare-theme",isLight?"light":"dark")}catch(e){}
-   $('meta[name="theme-color"]')?.setAttribute("content",isLight?"#f5f5ed":"#17211b");
+   preferredTheme=isLight?"light":"dark";
+   try{localStorage.setItem("petcare-theme",preferredTheme)}catch(e){}
+   $('meta[name="theme-color"]')?.setAttribute("content",isLight?"#f6f5f9":"#111018");
    const toggle=$(".account [data-act=theme],.auth-header [data-act=theme]");
    const currentIcon=toggle?.querySelector(".icon");
    if(currentIcon)currentIcon.innerHTML=I[isLight?"moon":"sun"];
@@ -444,11 +490,17 @@ async function action(act,id){
   case "demo":{if(dialog.open)dialog.close();const r=await api("/auth/demo","POST",{role:id});setUser(r);await refresh(true);return}
   case "switch-demo":infoModal("Escolha um perfil de demonstração",'<div class="stack">'+btn("Tutor · Marina","demo","tutor","primary","pets")+btn("Veterinária · Clínica Aurora","demo","vet","secondary","med")+btn("Gestor · observabilidade","demo","admin","secondary","shield")+'</div><p class="tiny">Todos os dados de demonstração são fictícios.</p>');return;
   case "account":{
-   const security=S.user.mfa_enabled?badge("Dois fatores ativos","ok"):S.user.role==="tutor"&&!S.user.demo?btn("Ativar autenticação em dois fatores","mfa-setup","","secondary","shield"):"";
-   infoModal("Minha conta",'<div class="profile-top"><span class="profile-icon">'+icon("user")+'</span><div><h2>'+esc(S.user.name)+'</h2><p>'+esc(S.user.email)+'</p></div></div><div class="note">'+(S.user.role==="vet"?"Clínica: "+esc(S.user.clinic_name)+" · CRMV "+esc(S.user.crm)+"/"+esc(S.user.uf):S.user.role==="admin"?"Gestão e observabilidade":"Perfil de tutor")+'</div><div class="stack">'+security+btn("Alternar tema","theme","","secondary","sun")+btn("Sair da conta","logout","","primary","logout")+'</div>');
+   if(S.user.role==="tutor"){S.page="account";renderTutor();window.scrollTo({top:0,behavior:"instant"});$("#main")?.focus({preventScroll:true});return}
+   const security=S.user.mfa_enabled?badge("Dois fatores ativos","ok"):"";
+   infoModal("Minha conta",'<div class="profile-top"><span class="profile-icon">'+icon("user")+'</span><div><h2>'+esc(S.user.name)+'</h2><p>'+esc(S.user.email)+'</p></div></div><div class="note">'+(S.user.role==="vet"?"Clínica: "+esc(S.user.clinic_name)+" · CRMV "+esc(S.user.crm)+"/"+esc(S.user.uf):"Gestão e observabilidade")+'</div><div class="stack">'+security+btn("Alternar tema","theme","","secondary","sun")+btn("Sair da conta","logout","","primary","logout")+'</div>');
    return;
   }
-  case "logout":await api("/auth/logout","POST").catch(()=>{});if(dialog.open)dialog.close();S.user=null;S.csrf="";S.auth="choose";S.otp=false;S.pets=[];S.detail=null;S.chat=[];S.sending=false;S.epoch=(S.epoch||0)+1;renderAuth();return;
+  case "logout":{
+   try{await api("/auth/logout","POST")}catch(error){
+    if(error.status!==401)throw new Error("Não foi possível sair da conta. Tente novamente.");
+   }
+   if(dialog.open)dialog.close();S.user=null;S.csrf="";S.auth="choose";S.otp=false;S.pets=[];S.detail=null;S.chat=[];S.sending=false;S.epoch=(S.epoch||0)+1;renderAuth();return;
+  }
   case "reload":case "gate-refresh":await refresh(true);return;
   case "mfa-setup":{
    modal("Confirme sua senha",field("Senha atual","password","password","",{required:true,max:128,autocomplete:"current-password"}),async credentials=>{
@@ -467,6 +519,20 @@ async function action(act,id){
   case "pet-tab":S.petTab=id;renderTutor();return;
   case "pet-new":modal("Cadastrar pet",petFields(),async v=>{const r=await api("/tutor/pets","POST",normalizePet(v));selectTutorPet(r.id);if(S.page!=="assistant")S.page="home";toast("Pet cadastrado.")});return;
   case "pet-edit":modal("Editar perfil",petFields(activePet()),async v=>{await api("/tutor/pets/"+S.selected,"PUT",normalizePet(v));toast("Perfil atualizado.")});return;
+  case "pet-photo-edit":{
+   modal("Foto de "+activePet().name,'<label>Selecione uma foto<input type="file" name="photo" accept="image/jpeg,image/png,image/webp" aria-describedby="pet-photo-help" required></label><p id="pet-photo-help" class="tiny">Escolha uma imagem JPEG, PNG ou WebP de até 12 MB.</p>',async ({photo})=>{
+    await api(photoPath(id),"PUT",{image:await readFile(await preparePetPhoto(photo))});
+    toast("Foto do pet atualizada.");
+   },"Salvar foto");
+   return;
+  }
+  case "pet-photo-remove":{
+   modal("Remover foto do pet",'<p>O perfil voltará a exibir o ícone do pet.</p>',async()=>{
+    await api(photoPath(id),"DELETE");
+    toast("Foto removida.");
+   },"Remover foto");
+   return;
+  }
   case "event-new":modal("Registrar cuidado",eventFields()+field("Observação (opcional)","notes","textarea","",{max:1200}),async v=>{await api("/tutor/pets/"+S.selected+"/events","POST",v);toast("Cuidado registrado.")});return;
   case "delete-event":modal("Excluir registro",'<p>Confirme a exclusão deste registro manual do histórico. A alteração ficará auditada.</p>',async()=>{await api("/tutor/events/"+id,"DELETE");toast("Registro excluído.")},"Excluir");return;
   case "task-new":modal("Novo cuidado",field("Nome do cuidado","title","text","",{required:true,max:120})+field("Tipo","type","select","Banho",{options:kinds()})+field("Prazo","due_on","date",nowDate(),{required:true}),async v=>{await api("/tutor/pets/"+S.selected+"/tasks","POST",v);toast("Cuidado agendado.")});return;
@@ -517,5 +583,29 @@ async function action(act,id){
  }
 }
 function readFile(file){return new Promise((resolve,reject)=>{const r=new FileReader();r.onload=()=>resolve(String(r.result).split(",")[1]);r.onerror=()=>reject(new Error("Falha na leitura do arquivo."));r.readAsDataURL(file)})}
+async function preparePetPhoto(file){
+ if(!file?.size)throw new Error("Selecione uma foto do seu pet.");
+ const sendLimit=2*1024*1024;
+ if(file.size<=sendLimit)return file;
+ if(file.size>12*1024*1024)throw new Error("A foto precisa ter até 12 MB.");
+ if(!["image/jpeg","image/png","image/webp"].includes(file.type))throw new Error("Escolha uma imagem JPEG, PNG ou WebP.");
+ let image;
+ try{image=await createImageBitmap(file)}catch(error){throw new Error("Não foi possível abrir a foto. Tente outra imagem.")}
+ try{
+  const canvas=document.createElement("canvas");
+  const scale=Math.min(1,1024/Math.max(image.width,image.height));
+  canvas.width=Math.max(1,Math.round(image.width*scale));
+  canvas.height=Math.max(1,Math.round(image.height*scale));
+  const context=canvas.getContext("2d",{alpha:false});
+  if(!context)throw new Error("Não foi possível reduzir a foto. Tente uma imagem de até 2 MB.");
+  context.fillStyle="#fff";
+  context.fillRect(0,0,canvas.width,canvas.height);
+  context.drawImage(image,0,0,canvas.width,canvas.height);
+  const resized=await new Promise(resolve=>canvas.toBlob(resolve,"image/jpeg",.88));
+  if(!resized||resized.size>sendLimit)throw new Error("Não foi possível reduzir a foto. Tente uma imagem de até 2 MB.");
+  return resized;
+ }finally{image.close()}
+}
 document.addEventListener("click",async e=>{const el=e.target.closest("[data-act]");if(!el||el.disabled)return;const act=el.dataset.act;const id=el.dataset.id||"";el.disabled=true;try{await action(act,id)}catch(e){toast(e.message)}finally{el.disabled=false}});
-(async()=>{try{if(localStorage.getItem("petcare-theme")==="dark"){document.body.classList.remove("light");$('meta[name="theme-color"]')?.setAttribute("content","#17211b")}}catch(e){}try{S.config=await api("/config");const r=await api("/me");setUser(r);await refresh(false)}catch(e){S.auth="choose";renderAuth()}})();
+document.addEventListener("error",event=>{if(event.target.matches?.(".pet-photo img"))event.target.remove()},true);
+(async()=>{setPortal("public");try{S.config=await api("/config");const r=await api("/me");setUser(r);await refresh(false)}catch(e){S.auth="choose";renderAuth()}})();
