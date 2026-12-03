@@ -11,6 +11,7 @@ from collections import defaultdict, deque
 from threading import Lock
 import os, re, secrets, hashlib, hmac, time, base64, binascii, struct, json, io, zipfile
 from typing import Literal
+from PIL import Image, ImageOps
 import db as store
 from db import db,row,rows,uid,now,today,days_from,audit,password_hash,verify_password,token_hash
 import ai
@@ -29,6 +30,10 @@ def max_pdf_mb():
     return 3 if hosted() else 4
 
 COOKIE="petcare_session"
+MAX_PET_PHOTO_BYTES = 2 * 1024 * 1024
+MAX_PET_PHOTO_BASE64 = 4 * ((MAX_PET_PHOTO_BYTES + 2) // 3)
+MAX_PET_PHOTO_PIXELS = 20_000_000
+PET_PHOTO_SIZE = (1024, 1024)
 DUMMY_HASH=password_hash(secrets.token_urlsafe(24))
 UFS=set("AC AL AP AM BA CE DF ES GO MA MT MS MG PA PB PR PE PI RJ RN RS RO RR SC SP SE TO".split())
 @asynccontextmanager
@@ -99,6 +104,8 @@ async def protections(request, call_next):
             return JSONResponse({"detail": "Tamanho inválido."}, 400)
         api_family = path.split("/", 3)[2] if path.startswith("/api/") else ""
         max_length = {"auth": 32 * 1024, "admin": 32 * 1024, "ai": 512 * 1024}.get(api_family, 6_100_000)
+        if path.startswith("/api/tutor/pets/") and path.rstrip("/").endswith("/photo"):
+            max_length = MAX_PET_PHOTO_BASE64 + 256
         digits = length.lstrip("0") or "0"
         if len(digits) > 7 or int(digits) > max_length:
             return JSONResponse({"detail": "Solicitação muito grande."}, 413)
@@ -110,7 +117,7 @@ async def protections(request, call_next):
     response.headers["Referrer-Policy"]="no-referrer"
     response.headers["Permissions-Policy"]="camera=(), microphone=(), geolocation=()"
     response.headers["Content-Security-Policy"]="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; font-src 'self'; connect-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'"
-    if path.startswith("/api/"):response.headers["Cache-Control"]="no-store"
+    if path.startswith("/api/"):response.headers.setdefault("Cache-Control", "no-store")
     if secure_cookies():response.headers["Strict-Transport-Security"]="max-age=31536000"
     return response
 @app.get("/")
@@ -137,6 +144,8 @@ class DemoLogin(Strict):
 class Pet(Strict):
     name:str=Field(min_length=1,max_length=50);species:str;breed:str=Field(default="",max_length=70);birthdate:str|None=None;sex:str=Field(default="",max_length=20)
     weight:float|None=Field(default=None,gt=0,le=150);color:str=Field(default="",max_length=40);notes:str=Field(default="",max_length=1000)
+class PetPhoto(Strict):
+    image: str = Field(min_length=1, max_length=MAX_PET_PHOTO_BASE64)
 class Event(Strict):
     type:str;occurred_on:str;notes:str=Field(default="",max_length=1200)
 class Task(Strict):
@@ -424,7 +433,14 @@ def admin_review(req:Request,user_id:str,body:ReviewAccount):
 @app.get("/api/tutor/pets")
 def list_pets(req:Request):
     with db() as con:
-        u=actor(req,con,"tutor");return rows(con,"SELECT * FROM pets WHERE owner_id=? ORDER BY created_at",(u["id"],))
+        u = actor(req, con, "tutor")
+        pets = rows(con, """
+            SELECT p.*, EXISTS(SELECT 1 FROM pet_photos photo WHERE photo.pet_id=p.id) AS has_photo
+            FROM pets p WHERE p.owner_id=? ORDER BY p.created_at
+        """, (u["id"],))
+        for pet in pets:
+            pet["has_photo"] = bool(pet["has_photo"])
+        return pets
 def pet_values(body):
     if body.species not in ("Cão","Gato"):err(422,"Escolha cão ou gato.")
     if body.birthdate:date_ok(body.birthdate,True)
@@ -445,10 +461,77 @@ def update_pet(req:Request,pid:str,body:Pet):
         con.execute("UPDATE pets SET name=?,species=?,breed=?,birthdate=?,sex=?,weight=?,color=?,notes=? WHERE id=? AND owner_id=?",(*vals,pid,u["id"]))
         audit(con,u["id"],"pet.update","pet",pid)
     return {"ok":True}
+
+def normalize_pet_photo(encoded):
+    try:
+        raw = base64.b64decode(encoded, validate=True)
+    except (ValueError, binascii.Error):
+        err(422, "Envie uma foto válida em JPG, PNG ou WebP.")
+    if len(raw) > MAX_PET_PHOTO_BYTES:
+        err(413, "A foto deve ter até 2 MB.")
+    try:
+        with Image.open(io.BytesIO(raw), formats=("JPEG", "PNG", "WEBP")) as source:
+            if source.width * source.height > MAX_PET_PHOTO_PIXELS:
+                err(422, "A foto deve ter até 20 megapixels.")
+            if getattr(source, "n_frames", 1) != 1:
+                err(422, "Escolha uma foto sem animação.")
+            source.thumbnail(PET_PHOTO_SIZE, Image.Resampling.LANCZOS)
+            with ImageOps.exif_transpose(source) as oriented:
+                mode = "RGBA" if "A" in oriented.getbands() or "transparency" in oriented.info else "RGB"
+                with oriented.convert(mode) as photo, io.BytesIO() as normalized:
+                    photo.info.clear()
+                    photo.save(normalized, format="WEBP", quality=86)
+                    return normalized.getvalue()
+    except (OSError, ValueError, SyntaxError, struct.error, Image.DecompressionBombError):
+        err(422, "Envie uma foto válida em JPG, PNG ou WebP.")
+
+@app.get("/api/tutor/pets/{pid}/photo")
+def read_pet_photo(req: Request, pid: str):
+    with db() as con:
+        u = actor(req, con, "tutor")
+        photo = row(con, """
+            SELECT photo.image FROM pet_photos photo JOIN pets p ON p.id=photo.pet_id
+            WHERE p.id=? AND p.owner_id=?
+        """, (pid, u["id"]))
+        if not photo:
+            err(404, "Foto não encontrada.")
+    return Response(content=photo["image"], media_type="image/webp", headers={
+        "Cache-Control": "private, no-store",
+        "Cross-Origin-Resource-Policy": "same-origin",
+    })
+
+@app.put("/api/tutor/pets/{pid}/photo")
+def update_pet_photo(req: Request, pid: str, body: PetPhoto):
+    with db() as con:
+        u = actor(req, con, "tutor")
+        owner_pet(con, u, pid)
+    throttle("pet-photo:" + u["id"], max_count=12)
+    photo = normalize_pet_photo(body.image)
+    with db(True) as con:
+        u = actor(req, con, "tutor")
+        owner_pet(con, u, pid)
+        con.execute("""
+            INSERT INTO pet_photos(pet_id,image) VALUES(?,?)
+            ON CONFLICT(pet_id) DO UPDATE SET image=excluded.image
+        """, (pid, photo))
+        audit(con, u["id"], "pet.photo.set", "pet", pid)
+    return {"has_photo": True}
+
+@app.delete("/api/tutor/pets/{pid}/photo")
+def remove_pet_photo(req: Request, pid: str, body: Empty):
+    with db(True) as con:
+        u = actor(req, con, "tutor")
+        owner_pet(con, u, pid)
+        result = con.execute("DELETE FROM pet_photos WHERE pet_id=?", (pid,))
+        if result.rowcount:
+            audit(con, u["id"], "pet.photo.remove", "pet", pid)
+    return {"has_photo": False}
+
 @app.get("/api/tutor/pets/{pid}")
 def tutor_pet(req:Request,pid:str):
     with db() as con:
         u=actor(req,con,"tutor");p=owner_pet(con,u,pid)
+        p["has_photo"] = bool(row(con, "SELECT pet_id FROM pet_photos WHERE pet_id=?", (pid,)))
         e=rows(con,"SELECT id,type,occurred_on,notes,source FROM care_events WHERE pet_id=? ORDER BY occurred_on DESC,created_at DESC LIMIT 200",(pid,))
         t=rows(con,"SELECT id,title,type,due_on,status,clinic_id FROM tasks WHERE pet_id=? ORDER BY due_on LIMIT 200",(pid,))
         a=rows(con,"SELECT a.id,a.title,a.scheduled_at,a.status,a.clinic_id,c.name clinic_name FROM appointments a LEFT JOIN clinics c ON c.id=a.clinic_id WHERE a.pet_id=? ORDER BY scheduled_at",(pid,))

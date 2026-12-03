@@ -4,6 +4,7 @@ from datetime import date,timedelta
 from unittest.mock import patch
 from fastapi.testclient import TestClient
 import httpx
+from PIL import Image
 import db,ai
 from app import app,limits
 def date_at(n):return (date.fromisoformat(db.today())+timedelta(days=n)).isoformat()
@@ -342,5 +343,50 @@ class System(unittest.TestCase):
             self.assertTrue(self.get("/me")["mfa_ok"])
             self.assertEqual(other.get("/api/me").status_code, 401)
             self.assertTrue(other.post("/api/auth/login", json=credentials).json()["mfa_required"])
+
+    def test_17_pet_photo_is_normalized_persistent_and_private(self):
+        pet_id = self.thor()
+        pet_path = f"/tutor/pets/{pet_id}"
+        photo_path = pet_path + "/photo"
+        self.assertFalse(self.get(pet_path)["pet"]["has_photo"])
+        self.get(photo_path, 404)
+
+        with io.BytesIO() as file:
+            image = Image.new("RGB", (1600, 800), (60, 90, 150))
+            exif = image.getexif()
+            exif[274] = 6
+            exif[270] = "Metadados privados"
+            image.save(file, format="JPEG", exif=exif)
+            payload = {"image": base64.b64encode(file.getvalue()).decode("ascii")}
+        self.assertEqual(self.c.put("/api" + photo_path, json=payload).status_code, 403)
+        self.assertEqual(self.call(photo_path, payload, "PUT"), {"has_photo": True})
+        listed = next(pet for pet in self.get("/tutor/pets") if pet["id"] == pet_id)
+        self.assertIs(listed["has_photo"], True)
+        self.assertIs(self.get(pet_path)["pet"]["has_photo"], True)
+        self.assertNotIn("image", listed)
+
+        photo = self.c.get("/api" + photo_path)
+        self.assertEqual(photo.status_code, 200)
+        self.assertEqual(photo.headers["Content-Type"], "image/webp")
+        self.assertEqual(photo.headers["Cache-Control"], "private, no-store")
+        self.assertEqual(photo.headers["Cross-Origin-Resource-Policy"], "same-origin")
+        with Image.open(io.BytesIO(photo.content)) as normalized:
+            self.assertEqual(normalized.size, (512, 1024))
+            self.assertFalse(normalized.getexif())
+
+        bad_photo = {"image": base64.b64encode(b"not an image").decode("ascii")}
+        self.call(photo_path, bad_photo, "PUT", expected=422)
+        self.assertEqual(self.c.get("/api" + photo_path).content, photo.content)
+        self.demo("other_tutor")
+        self.get(photo_path, 404)
+        self.call(photo_path, payload, "PUT", expected=404)
+        self.call(photo_path, {}, "DELETE", expected=404)
+        self.demo("vet")
+        self.get(photo_path, 403)
+        self.demo("tutor")
+        self.assertEqual(self.c.get("/api" + photo_path).content, photo.content)
+        self.assertEqual(self.call(photo_path, {}, "DELETE"), {"has_photo": False})
+        self.assertFalse(self.get(pet_path)["pet"]["has_photo"])
+        self.get(photo_path, 404)
 
 if __name__=="__main__": unittest.main(verbosity=2)
